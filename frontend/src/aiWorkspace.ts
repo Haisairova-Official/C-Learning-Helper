@@ -30,7 +30,7 @@ export function clearWorkspaceAi() {
   });
 }
 
-export async function analyseWorkspace(assignmentId: string, problem: Problem, sourceCode: string, style: AiReplyStyle) {
+export async function analyseWorkspace(assignmentId: string, problem: Problem, sourceCode: string, style: AiReplyStyle, directHelp = false) {
   if (!workspaceAi.ready || !workspaceAi.enabled || workspaceAi.busy || !sourceCode.trim()) return;
   const current = ++generation;
   abort.abort();
@@ -38,7 +38,7 @@ export async function analyseWorkspace(assignmentId: string, problem: Problem, s
   const signal = abort.signal;
   Object.assign(workspaceAi, { busy: true, error: '', analysis: undefined, style, codeChanged: false });
   try {
-    const queued = await api.analyse({ assignmentId, problemId: problem.id, problemVersionId: problem.versionId, sourceCode });
+    const queued = await api.analyse({ assignmentId, problemId: problem.id, problemVersionId: problem.versionId, sourceCode, ...(directHelp ? { directHelp: true } : {}) });
     if (current !== generation) return;
     workspaceAi.analysis = { ...queued, summary: null, findings: [], errorCode: null, replyStyle: style };
     await poll(

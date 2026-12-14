@@ -27,7 +27,7 @@ class AssignmentUpdateServiceTest {
     private final Actor owner=new Actor("owner",Role.TEACHER);
     private final TeachingService.AssignmentView view=new TeachingService.AssignmentView("a","新作业","班级",OPEN,CLOSE,
             List.of(new TeachingService.ProblemSummary("p","frozen-version","题目",BigDecimal.TEN,null)),0,BigDecimal.ZERO,
-            BigDecimal.TEN,"PUBLISHED","PER_STUDENT_RANDOM",1,2,false,true);
+            BigDecimal.TEN,"PUBLISHED","PER_STUDENT_RANDOM",1,2,false,true,false);
 
     @BeforeEach void setup() {
         when(jdbc.queryForList("SELECT owner_id FROM assignment WHERE id = ?",String.class,"a")).thenReturn(List.of("owner"));

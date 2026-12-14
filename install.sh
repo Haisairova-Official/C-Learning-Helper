@@ -4,7 +4,7 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$ROOT"
 source deploy/launcher/env.sh
 case "${1:-}" in
-    -h|--help) echo '用法：./install.sh [--check]。--check 仅检查环境。安装后使用 ./run [--port 端口]。'; exit 0;;
+    -h|--help) echo '用法：./install.sh [--check]。--check 仅检查环境。安装后使用 ./run [--port 端口] [--test]。'; exit 0;;
     ''|--check) ;;
     *) echo '用法：./install.sh [--check]' >&2; exit 2;;
 esac
@@ -38,7 +38,7 @@ if [[ "${1:-}" == --check ]]; then
     if (( ${#requires[@]} )); then echo "缺少系统组件：${requires[*]}"; result=1; fi
     if python=$(python_runtime); then "$python" deploy/launcher/toolchains.py --check || result=1; fi
     [[ -d /sys/fs/cgroup && -x /usr/bin/gcc && -x /usr/bin/g++ ]] || { echo '缺少 Linux cgroup 或 /usr/bin 下的 GCC/G++'; result=1; }
-    for file in .local/bin/go-judge .local/bin/c-assist-web frontend/dist/index.html backend/target/c-assist-backend-0.1.0-SNAPSHOT.jar; do
+    for file in .local/bin/go-judge .local/bin/c-assist-web frontend/dist/index.html frontend/dist-test/index.html backend/target/c-assist-backend-0.1.0-SNAPSHOT.jar; do
         [[ -s $file ]] || { echo "尚待安装：$file"; result=1; }
     done
     if [[ $result == 0 ]]; then
@@ -71,7 +71,7 @@ echo '构建隔离评测服务、网页入口和应用……'
 GOBIN="$stage" go install github.com/criyle/go-judge/cmd/go-judge@v1.14.0
 go build -o "$stage/c-assist-web" deploy/launcher/web.go
 (cd backend && sh ./mvnw -B -ntp -DskipTests package)
-(cd frontend && npm ci --include=dev --no-audit --no-fund && npm run build)
+(cd frontend && npm ci --include=dev --no-audit --no-fund && npm run build && node scripts/vite.mjs build --test)
 mv -f "$stage/go-judge" .local/bin/go-judge
 if ! cmp -s "$stage/c-assist-web" .local/bin/c-assist-web; then mv -f "$stage/c-assist-web" .local/bin/c-assist-web; fi
 system_env="$ROOT/.local/system-judge.env"

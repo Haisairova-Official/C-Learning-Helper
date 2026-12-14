@@ -50,31 +50,43 @@ def legacy_socket():
     return subprocess.run(['systemctl', 'is-active', '--quiet', SOCKET_UNIT]).returncode == 0
 
 
-def verify_http(port):
+def verify_mode(port, demo):
     base = 'http://127.0.0.1:' + str(port)
     with urllib.request.urlopen(base + '/', timeout=3) as r:
-        if r.status != 200 or '<div id="app">' not in r.read(65536).decode():
+        html = r.read(65536).decode()
+        if r.status != 200 or '<div id="app">' not in html:
             raise RuntimeError('网页入口响应不符合预期')
+        if ('<meta name="cassist-mode" content="demo">' in html) != demo:
+            raise RuntimeError('此端口正在运行另一种模式，请用其他端口或先停止原服务。')
+
+
+def verify_http(port, demo=False):
+    verify_mode(port, demo)
+    if demo:
+        return
+    base = 'http://127.0.0.1:' + str(port)
     with urllib.request.urlopen(base + '/api/auth/csrf', timeout=3) as r:
         if not json.load(r).get('token'):
             raise RuntimeError('后端 API 未就绪')
 
 
-def start_gateway(port, internal, host):
+def start_gateway(port, internal, host, demo=False):
     record = STATE / f'web-{port}.pid'
     if gateway_pid(record) or (port == 5173 and app.owned_pid('frontend')):
-        verify_http(port)
+        verify_http(port, demo)
         return
+    dist = ROOT / 'frontend' / ('dist-test' if demo else 'dist')
+    command = [str(WEB), '--host', host, '--port', str(port), '--dist', str(dist)]
+    command.extend(['--test'] if demo else ['--backend-port', str(internal)])
     with (STATE / f'web-{port}.log').open('ab') as log:
-        process = subprocess.Popen([str(WEB), '--host', host, '--port', str(port), '--backend-port', str(internal),
-                                    '--dist', str(ROOT / 'frontend/dist')], stdout=log, stderr=log,
+        process = subprocess.Popen(command, stdout=log, stderr=log,
                                    stdin=subprocess.DEVNULL, start_new_session=True)
     try:
         for _ in range(80):
             if process.poll() is not None:
                 raise RuntimeError(f'网页启动失败，请检查 .local/web-{port}.log（端口占用或低端口权限）')
             try:
-                verify_http(port)
+                verify_http(port, demo)
             except (OSError, ValueError):
                 time.sleep(.1)
                 continue
@@ -98,7 +110,6 @@ def core_start(public):
             internal = 18082
     app.PORTS['backend'] = internal
     os.environ['SERVER_PORT'] = str(internal)
-    os.environ['CASSIST_FRESH_INSTALL'] = '1'
     if app.open_port(internal) and not app.owned_pid('backend'):
         raise RuntimeError(f'内部 API 端口 {internal} 已被其他程序占用')
     app.spawn('database', [sys.executable, str(ROOT / 'backend/scripts/start-demo-db.py')], ROOT)
@@ -137,10 +148,12 @@ def stop():
 
 
 def main():
-    parser = argparse.ArgumentParser(description='启动 C 课堂，默认监听 0.0.0.0:80')
+    parser = argparse.ArgumentParser(description='启动智针 CPointer，默认监听 0.0.0.0:80', allow_abbrev=False)
     parser.add_argument('action', nargs='?', choices=('start', 'stop', 'status'), default='start')
     parser.add_argument('--port', type=port_number, default=80)
+    parser.add_argument('--test', action='store_true', help='启动独立的离线演示网页')
     args = parser.parse_args()
+    demo = args.test
     os.umask(0o077)
     if args.action == 'stop':
         stop()
@@ -159,8 +172,9 @@ def main():
         if legacy_socket() and app.open_port(5173):
             print('HTTP 80 (systemd)')
         return
-    required = [WEB, STATE / 'bin/go-judge', ROOT / 'frontend/dist/index.html',
-                ROOT / 'backend/target/c-assist-backend-0.1.0-SNAPSHOT.jar']
+    required = [WEB, ROOT / 'frontend' / ('dist-test' if demo else 'dist') / 'index.html']
+    if not demo:
+        required += [STATE / 'bin/go-judge', ROOT / 'backend/target/c-assist-backend-0.1.0-SNAPSHOT.jar']
     if not all(p.is_file() for p in required):
         raise RuntimeError('尚未安装完整，请先在根目录运行 ./install.sh（Windows 使用 install.bat）。')
     if os.getuid() == 0:
@@ -181,12 +195,16 @@ def main():
                     raise RuntimeError(f'没有监听 {listen} 的权限，请重新运行 ./install.sh，或使用 --port 9000')
             except OSError as exc:
                 raise RuntimeError(f'端口 {listen} 已被占用，请使用 ./run --port 其他端口') from exc
-    internal = core_start(port)
-    start_gateway(listen, internal, '127.0.0.1' if forwarded else '0.0.0.0')
-    verify_http(port)
+    if gateway_pid(STATE / f'web-{listen}.pid') or (listen == 5173 and app.owned_pid('frontend')):
+        verify_mode(listen, demo)
+    internal = None if demo else core_start(port)
+    start_gateway(listen, internal, '127.0.0.1' if forwarded else '0.0.0.0', demo)
+    verify_http(port, demo)
     suffix = '' if port == 80 else ':' + str(port)
     print(f'打开 http://localhost{suffix}/ ；局域网设备使用这台电脑的 IP。')
-    if (ROOT / 'backend/.local/initial-accounts.env').is_file():
+    if demo:
+        print('演示模式，使用模拟数据。')
+    elif (ROOT / 'backend/.local/initial-accounts.env').is_file():
         print('首次登录密码见 backend/.local/initial-accounts.env（ADMIN 对应 admin）。')
 
 

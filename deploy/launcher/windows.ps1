@@ -2,7 +2,7 @@ param([string]$Action, [Parameter(ValueFromRemainingArguments=$true)][string[]]$
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if ($Options -contains '--help' -or $Options -contains '-h') {
-    Write-Host 'install.bat [--check]    run.bat [--port 9000]    run.bat status    run.bat stop'
+    Write-Host 'install.bat [--check]    run.bat [--port 9000] [--test]    run.bat status    run.bat stop'
     exit 0
 }
 try {

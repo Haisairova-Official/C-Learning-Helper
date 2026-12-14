@@ -5,7 +5,8 @@ import { avatarValidation, profileValidation } from '../lib/profile';
 import { functionProblemError, problemLanguage } from '../lib/problemCode';
 import { importSourceType } from '../lib/importing';
 const delay = () => new Promise(resolve => setTimeout(resolve, 180));
-const copy = <T>(value: T): T => structuredClone(value);
+// Match the JSON round trip of the HTTP API, including nested Vue form values.
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const page = <T>(items: T[]): Page<T> => ({ items: copy(items), page: 1, pageSize: 100, total: items.length });
 let actor: Actor | null = null;
 try { const saved = JSON.parse(sessionStorage.getItem('cassist:demo-actor') || 'null'); if (saved && ['STUDENT', 'TEACHER', 'ADMIN'].includes(saved.role)) actor = saved; } catch { /* Invalid demo session is ignored. */ }
@@ -26,6 +27,20 @@ const classMembers = new Map([['c1', [{ id: 'u1', name: '演示学生甲', stude
 const now = Date.now();
 let assignments: Assignment[] = [{ id: 'a1', title: '第三章 · 循环结构', className: '计算机 2026 级 1 班', opensAt: new Date(now - 86400000).toISOString(), closesAt: new Date(now + 7 * 86400000).toISOString(), problems: publicProblems, completedCount: 0, score: 0, maxScore: 60, state: 'PUBLISHED' }];
 let teacherProblems: TeacherProblem[] = publicProblems.map(p => ({ ...copy(p), referenceAnswer: '', judgeTemplate: '', testCases: [], state: 'DRAFT' }));
+const libraries = new Map([['loop-library', {
+  title: '循环结构基础练习', members: new Set(teacherProblems.map(p => p.id)),
+}]]);
+function findLibrary(id: string) {
+  requireActor(true);
+  const library = libraries.get(id);
+  if (!library) throw new ApiError('题库不存在', 404, 'NOT_FOUND');
+  return library;
+}
+function libraryTitle(input: string) {
+  const title = input.trim();
+  if (!title || title.length > 200) throw new ApiError('请填写 1 至 200 字的题库名称', 400, 'INVALID_INPUT');
+  return title;
+}
 const submissions = new Map<string, { owner: string; input: SubmissionRequest; created: number; result: Submission }>();
 const analyses = new Map<string, { owner: string; created: number; value: Analysis }>();
 const imports = new Map<string, { owner: string; created: number; value: ImportJob }>();
@@ -72,11 +87,44 @@ export const mockApi: Api = {
   async submissions(a, p) { const user = requireActor(); await delay(); return page([...submissions.values()].filter(x => x.owner === user.id && x.input.assignmentId === a && x.input.problemId === p).map(x => x.result).reverse()); },
   async analyse(input) { const user = requireActor(); await delay(); const id = newClientId(); const codeHash = await hash(input.sourceCode); analyses.set(id, { owner: user.id, created: Date.now(), value: { id, status: 'QUEUED', codeHash, summary: null, findings: [], errorCode: null } }); return { id, status: 'QUEUED', codeHash }; },
   async analysis(id) { await delay(); const r = owned(analyses.get(id)); r.value.status = Date.now() - r.created < 1000 ? 'RUNNING' : 'COMPLETED'; if (r.value.status === 'COMPLETED') r.value.summary = '以下为示例指导，未分析当前代码。'; return copy(r.value); },
+  async libraries(pageNumber = 1, query = '') {
+    requireActor(true);
+    const matches = Array.from(libraries, ([id, row]) => ({ id, title: row.title, problemCount: row.members.size }))
+      .filter(row => row.title.includes(query.trim()));
+    return { page: pageNumber, pageSize: 100, total: matches.length, items: matches.slice((pageNumber - 1) * 100, pageNumber * 100) };
+  },
+  async library(id) {
+    const lib = findLibrary(id);
+    return { id, title: lib.title, problems: copy(teacherProblems.filter(p => lib.members.has(p.id))) };
+  },
+  async createLibrary(input) {
+    requireActor(true);
+    const id = newClientId(), title = libraryTitle(input);
+    libraries.set(id, { title, members: new Set() });
+    return { id, title, problemCount: 0 };
+  },
+  async deleteLibrary(id) { findLibrary(id); libraries.delete(id); },
+  async removeLibraryProblem(id, problemId) {
+    if (!findLibrary(id).members.delete(problemId)) throw new ApiError('题目不在此题库中', 404, 'NOT_FOUND');
+  },
+  async renameLibrary(id, title) { findLibrary(id).title = libraryTitle(title); },
+  async addLibraryProblems(id, ids) {
+    const lib = findLibrary(id);
+    if (ids.some(key => !teacherProblems.some(p => p.id === key))) throw new ApiError('题目不存在', 404, 'NOT_FOUND');
+    ids.forEach(key => lib.members.add(key));
+  },
+  async saveLibraryProblem(id, problem) {
+    const lib = findLibrary(id);
+    if (problem.id && !lib.members.has(problem.id)) throw new ApiError('题目不属于此题库', 404, 'NOT_FOUND');
+    const saved = await mockApi.saveProblem(problem);
+    lib.members.add(saved.id);
+    return saved;
+  },
   async teacherProblems() { requireActor(true); await delay(); return page(teacherProblems); },
   async saveProblem(input) { requireActor(true); await delay(); const validation = functionProblemError(input, true); if (validation) throw new ApiError(validation, 400, 'INVALID_FUNCTION_PROBLEM'); const value = { ...copy(input), id: input.id || newClientId(), versionId: input.versionId || newClientId(), state: 'DRAFT' as const }; teacherProblems = [...teacherProblems.filter(p => p.id !== value.id), value]; return copy(value); },
   async parse(input) { const user = requireActor(true); if (importSourceType(input) === 'JSON') throw new ApiError('演示模式暂不支持 JSON 导入。', 400, 'DEMO_UNSUPPORTED'); await delay(); if (input instanceof File && !input.name.toLowerCase().endsWith('.txt')) throw new ApiError('演示模式仅支持文本与 TXT 导入。', 400, 'DEMO_UNSUPPORTED'); const text = typeof input === 'string' ? input : await input.text(); if (!text.trim()) throw new ApiError('请提供题目材料', 400, 'EMPTY_INPUT'); const id = newClientId(); imports.set(id, { owner: user.id, created: Date.now(), value: { id, status: 'QUEUED', parserVersion: 'ui-demo/0.1', candidates: preview(text), issues: [] } }); return { id, status: 'QUEUED' }; },
   async importJob(id) { requireActor(true); await delay(); const r = owned(imports.get(id)); if (r.value.status !== 'COMMITTED') r.value.status = Date.now() - r.created > 700 ? 'READY' : 'PARSING'; return copy(r.value); },
-  async commit(id, title, candidates, key) { const user = requireActor(true); const r = owned(imports.get(id)); await delay(); return replayed(`${user.id}:commit:${key}`, { id, title, candidates }, () => { if (!title.trim() || !candidates.length) throw new ApiError('填写题目集名称并选择题目', 400, 'INVALID_INPUT'); const ids = candidates.map(c => { const p: TeacherProblem = { ...c, id: newClientId(), versionId: newClientId(), codeLimitBytes: c.codeLimitBytes, maxScore: c.maxScore ?? 0, samples: c.samples.filter(s => s.input !== null && s.output !== null).map(s => ({ input: s.input!, output: s.output!, explanation: s.explanation ?? undefined })), state: 'DRAFT' }; teacherProblems.push(p); return p.id; }); r.value.status = 'COMMITTED'; return { problemSetId: newClientId(), problemIds: ids }; }); },
+  async commit(id, title, candidates, key) { const user = requireActor(true); const r = owned(imports.get(id)); await delay(); return replayed(`${user.id}:commit:${key}`, { id, title, candidates }, () => { if (!title.trim() || !candidates.length) throw new ApiError('填写题目集名称并选择题目', 400, 'INVALID_INPUT'); const ids = candidates.map(c => { const p: TeacherProblem = { ...c, id: newClientId(), versionId: newClientId(), codeLimitBytes: c.codeLimitBytes, maxScore: c.maxScore ?? 0, samples: c.samples.filter(s => s.input !== null && s.output !== null).map(s => ({ input: s.input!, output: s.output!, explanation: s.explanation ?? undefined })), state: 'DRAFT' }; teacherProblems.push(p); return p.id; }); r.value.status = 'COMMITTED'; const problemSetId = newClientId(); libraries.set(problemSetId, { title: title.trim(), members: new Set(ids) }); return { problemSetId, problemIds: ids }; }); },
   async classes() { requireActor(true); await delay(); return page(classRows); },
   async members(id) { requireActor(true); await delay(); return page(classMembers.get(id) ?? []); },
   async createClass(name) { requireActor(true); await delay(); const c = { id: newClientId(), name, memberCount: 0 }; classRows.push(c); classMembers.set(c.id, []); return copy(c); },
@@ -85,3 +133,5 @@ export const mockApi: Api = {
   async publish(input) { requireActor(true); await delay(); if (!input.title || !input.problemIds.length || new Date(input.closesAt) <= new Date(input.opensAt)) throw new ApiError('请检查标题、题目和起止时间', 400, 'INVALID_INPUT'); const selected = publicProblems.filter(p => input.problemIds.includes(p.id)); if (selected.length !== input.problemIds.length) throw new ApiError('演示模式仅支持发布预置题目。', 400, 'DRAFT_NOT_READY'); const a: Assignment = { id: newClientId(), title: input.title, className: '计算机 2026 级 1 班', opensAt: input.opensAt, closesAt: input.closesAt, problems: selected, completedCount: 0, score: 0, maxScore: selected.reduce((n, p) => n + p.maxScore, 0), state: 'PUBLISHED' }; assignments.push(a); return copy(a); },
   async results() { requireActor(true); await delay(); return page([{ studentId: 'u1', name: '演示学生甲', completedCount: 3, totalCount: 3, score: 60, maxScore: 60 }, { studentId: 'u2', name: '演示学生乙', completedCount: 2, totalCount: 3, score: 40, maxScore: 60 }, { studentId: 'u3', name: '演示学生丙', completedCount: 0, totalCount: 3, score: 0, maxScore: 60 }]); },
 };
+
+export { mockApi as api };

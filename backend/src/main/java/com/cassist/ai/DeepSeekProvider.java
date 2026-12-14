@@ -48,9 +48,28 @@ public final class DeepSeekProvider implements AiProvider, AutoCloseable {
                 "privateReferenceAnswer", input.problem().referenceAnswer(),
                 "studentCode", input.code().sourceCode(), "studentCodeLineCount", input.code().lineCount(),
                 "studentProfile", Map.of("addressName", input.addressName()));
+        JsonNode guidance = completeJson(input.systemInstruction(), data, 2048, 0.2);
+        try {
+            if (!fields(guidance, Set.of("summary", "findings")) || !guidance.path("summary").isString()
+                    || !guidance.path("findings").isArray() || guidance.path("findings").size() > 12)
+                throw new ProviderException(Failure.INVALID_RESPONSE);
+            List<Finding> findings = new ArrayList<>();
+            for (JsonNode finding : guidance.path("findings")) {
+                if (!fields(finding, Set.of("startLine", "endLine", "category", "reason", "hint"))
+                        || !finding.path("category").isString() || !finding.path("reason").isString()
+                        || !finding.path("hint").isString()) throw new ProviderException(Failure.INVALID_RESPONSE);
+                findings.add(new Finding(line(finding.get("startLine")), line(finding.get("endLine")),
+                        finding.get("category").asString(), finding.get("reason").asString(), finding.get("hint").asString()));
+            }
+            return new Guidance(guidance.get("summary").asString(), List.copyOf(findings));
+        } catch (ProviderException e) { throw e; }
+        catch (RuntimeException e) { throw new ProviderException(Failure.INVALID_RESPONSE); }
+    }
+
+    JsonNode completeJson(String instruction, Map<String, ?> data, int maxTokens, double temperature) throws ProviderException {
         var payload = Map.of("model", model, "stream", false, "thinking", Map.of("type", "disabled"),
-                "temperature", 0.2, "max_tokens", 2048, "response_format", Map.of("type", "json_object"),
-                "messages", List.of(Map.of("role", "system", "content", input.systemInstruction()),
+                "temperature", temperature, "max_tokens", maxTokens, "response_format", Map.of("type", "json_object"),
+                "messages", List.of(Map.of("role", "system", "content", instruction),
                         Map.of("role", "user", "content", json.writeValueAsString(data))));
         HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(timeout)
                 .header("Authorization", "Bearer " + apiKey).header("Content-Type", "application/json")
@@ -69,19 +88,7 @@ public final class DeepSeekProvider implements AiProvider, AutoCloseable {
             JsonNode content = choice.path("message").path("content");
             if (!"stop".equals(choice.path("finish_reason").asString()) || !content.isString()
                     || content.asString().isBlank()) throw new ProviderException(Failure.INVALID_RESPONSE);
-            JsonNode guidance = json.readTree(content.asString());
-            if (!fields(guidance, Set.of("summary", "findings")) || !guidance.path("summary").isString()
-                    || !guidance.path("findings").isArray() || guidance.path("findings").size() > 12)
-                throw new ProviderException(Failure.INVALID_RESPONSE);
-            List<Finding> findings = new ArrayList<>();
-            for (JsonNode finding : guidance.path("findings")) {
-                if (!fields(finding, Set.of("startLine", "endLine", "category", "reason", "hint"))
-                        || !finding.path("category").isString() || !finding.path("reason").isString()
-                        || !finding.path("hint").isString()) throw new ProviderException(Failure.INVALID_RESPONSE);
-                findings.add(new Finding(line(finding.get("startLine")), line(finding.get("endLine")),
-                        finding.get("category").asString(), finding.get("reason").asString(), finding.get("hint").asString()));
-            }
-            return new Guidance(guidance.get("summary").asString(), List.copyOf(findings));
+            return json.readTree(content.asString());
         } catch (ProviderException e) { throw e; }
         catch (RuntimeException e) { throw new ProviderException(Failure.INVALID_RESPONSE); }
     }

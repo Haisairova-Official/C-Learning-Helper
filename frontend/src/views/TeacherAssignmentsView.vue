@@ -4,11 +4,11 @@ import { ElMessage } from 'element-plus';
 import { api } from '../api';
 import { management, type Library } from '../api/management';
 import type { Assignment, Classroom, TeacherProblem } from '../api/types';
+import { assignmentTime } from '../lib/format';
 import AsyncState from '../components/AsyncState.vue';
 const rows=ref<Assignment[]>([]),classes=ref<Classroom[]>([]),libraries=ref<Library[]>([]),problems=ref<TeacherProblem[]>([]),loading=ref(true),error=ref(''),open=ref(false),saving=ref(false),poolLoading=ref(false),poolError=ref('');
 const localTime=(timestamp:number)=>{const d=new Date(timestamp);return new Date(timestamp-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const form=ref({title:'',classId:'',libraryId:'',selectionMode:'FULL' as 'FULL'|'SHARED_RANDOM'|'PER_STUDENT_RANDOM',drawCount:1,aiEnabled:true,chatEnabled:false,opensAt:localTime(Date.now()-60000),closesAt:localTime(Date.now()+7*86400000)});
-const assignmentTime=(value:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
 const modeNames:Record<string,string>={FULL:'全量',SHARED_RANDOM:'统一随机',PER_STUDENT_RANDOM:'每人随机'};
 const invalid=computed(()=>!form.value.title.trim()||!form.value.classId||!form.value.libraryId||!problems.value.length||poolLoading.value||!!poolError.value||(form.value.selectionMode!=='FULL'&&(form.value.drawCount<1||form.value.drawCount>problems.value.length))||(form.value.selectionMode==='PER_STUDENT_RANDOM'&&new Set(problems.value.map(p=>p.maxScore)).size>1));
 async function load(){loading.value=true;error.value='';try{const [a,c,l]=await Promise.all([api.teacherAssignments(),api.classes(),management.libraries()]);rows.value=a.items;classes.value=c.items;libraries.value=l.items;}catch(e){error.value=(e as Error).message;}finally{loading.value=false;}}

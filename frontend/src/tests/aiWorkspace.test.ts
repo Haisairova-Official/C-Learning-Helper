@@ -19,6 +19,14 @@ describe('workspace AI lifecycle',()=>{
     await analyseWorkspace('a',problem,'int x;','GUIDED');
     expect(workspaceAi.analysis).toEqual(done);expect(workspaceAi.style).toBe('TINO');expect(workspaceAi.busy).toBe(false);
   });
+  it('uses ordinary guidance unless the user confirms direct help', async () => {
+    mocks.analyse.mockResolvedValue({ id: 'analysis', status: 'RUNNING', codeHash: 'hash' });
+    mocks.analysis.mockResolvedValue(done);
+    await analyseWorkspace('a', problem, 'int x;', 'GUIDED');
+    expect(mocks.analyse.mock.calls[0][0]).not.toHaveProperty('directHelp');
+    await analyseWorkspace('a', problem, 'int x;', 'GUIDED', true);
+    expect(mocks.analyse.mock.calls[1][0]).toMatchObject({ assignmentId: 'a', problemId: 'p', directHelp: true });
+  });
   it('cannot restore an old response after leaving the question or switching accounts',async()=>{
     const queued=deferred<{id:string;status:'RUNNING';codeHash:string}>();mocks.analyse.mockReturnValue(queued.promise);
     const pending=analyseWorkspace('a',problem,'int x;','TINO');clearWorkspaceAi();

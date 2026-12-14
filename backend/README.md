@@ -1,18 +1,18 @@
-# C 语言教学辅助系统后端
+# 智针 CPointer 后端
 
 第二轮已提供真实 Session 认证、题库作业、班级查询、公共授权端口、持久提交及导入/AI 接口。完整契约见 [CONTRACTS.md](../docs/agents/CONTRACTS.md)，启动细节见 [部署说明](../docs/implementation/A/DEPLOYMENT.md)。
 
-## 本机演示启动
+## 本机启动
 
 推荐在项目根目录使用统一后台管理脚本：
 
 ```sh
-python3 scripts/local_app.py start
-python3 scripts/local_app.py status
-python3 scripts/local_app.py stop
+./run
+./run status
+./run stop
 ```
 
-该脚本由主 Agent 维护，后台托管演示数据库、后端和前端，避免子 Agent 交互会话结束时进程被清理。下方是分组件调试方式。
+该入口管理本地数据库、后端、评测服务与网页。根目录 `./run --test` 单独提供离线网页演示。下方是分组件调试方式。
 
 在 backend/ 运行：
 
@@ -31,7 +31,7 @@ python3 scripts/run-demo.py
 
 后端监听 127.0.0.1:8080，默认加载 .local/demo.env 和存在的 /tmp/cassist-judge-当前用户ID/judge.env。秘密值不应复制到聊天、前端或仓库。日志在 .local/backend.log。
 
-演示账号 teacher、student、student2、admin，密码均为 CassistDemo2026!；仅显式 demo profile 初始化。正式环境不启用该 profile。当前本机从权限 0600 的 `.local/ai.env` 读取 DeepSeek 私有配置并调用真实模型；未配置的 demo 默认 mock。学校私有部署接口仍待接入，详见 [DeepSeek 接入验收](../docs/implementation/C/DEEPSEEK.md)。
+普通启动在空库内初始化一个管理员，读取 `.local/initial-accounts.env` 中的随机密码。仅在专用集成测试库需要示例账号和课程时，执行 `python3 scripts/run-demo.py --test` 启用后端 demo profile。后端从权限 0600 的 `.local/ai.env` 读取本机 AI 配置，详见 [DeepSeek 接入验收](../docs/implementation/C/DEEPSEEK.md)。
 
 ## 当前接口
 

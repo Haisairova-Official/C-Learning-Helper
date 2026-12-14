@@ -16,5 +16,15 @@ public class ProblemLibraryController {
     @PutMapping("/{id}") public ResponseEntity<Void> rename(@PathVariable String id,@RequestBody Map<String,String> input){libraries.rename(actors.requireProblemManager(),id,input.get("title"));return ResponseEntity.noContent().build();}
     @PostMapping("/{id}/problems") public TeacherProblemView createProblem(@PathVariable String id,@RequestBody TeacherProblemView input){return libraries.save(actors.requireProblemManager(),id,null,input);}
     @PutMapping("/{id}/problems/{problemId}") public TeacherProblemView saveProblem(@PathVariable String id,@PathVariable String problemId,@RequestBody TeacherProblemView input){return libraries.save(actors.requireProblemManager(),id,problemId,input);}
+    @DeleteMapping("/{id}/problems/{problemId}")
+    public ResponseEntity<Void> removeProblem(@PathVariable String id, @PathVariable String problemId) {
+        libraries.removeProblem(actors.requireProblemManager(), id, problemId);
+        return ResponseEntity.noContent().build();
+    }
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String id) {
+        libraries.delete(actors.requireProblemManager(), id);
+        return ResponseEntity.noContent().build();
+    }
     @PostMapping("/{id}/members") public ResponseEntity<Void> add(@PathVariable String id,@RequestBody List<String> problemIds){libraries.add(actors.requireProblemManager(),id,problemIds);return ResponseEntity.noContent().build();}
 }

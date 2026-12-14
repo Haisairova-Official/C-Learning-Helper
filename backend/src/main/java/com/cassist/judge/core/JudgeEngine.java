@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.function.Consumer;
 
 /** Runs one immutable submission. Persistence, authorization and retry leases belong to the worker layer. */
 public final class JudgeEngine {
@@ -25,6 +26,23 @@ public final class JudgeEngine {
         return judge(source, problem, () -> {});
     }
     public Outcome judge(CompilationSource source, ProblemSnapshot problem, Runnable onRunning) {
+        return evaluate(source, problem, onRunning, null);
+    }
+
+    /** Private feedback for teachers' generated reference programs. Never returned by submission APIs. */
+    public record ReferenceFailure(int caseIndex, Verdict verdict, String actualOutput) {
+        @Override public String toString() { return "ReferenceFailure[caseIndex=" + caseIndex + ",verdict=" + verdict + "]"; }
+    }
+    public record ReferenceCheck(Outcome outcome, List<ReferenceFailure> failures) {}
+
+    public ReferenceCheck verifyReference(CompilationSource source, ProblemSnapshot problem) {
+        var failures = new ArrayList<ReferenceFailure>();
+        Outcome outcome = evaluate(source, problem, () -> {}, failures::add);
+        return new ReferenceCheck(outcome, List.copyOf(failures));
+    }
+
+    private Outcome evaluate(CompilationSource source, ProblemSnapshot problem, Runnable onRunning,
+                             Consumer<ReferenceFailure> failedCase) {
         Objects.requireNonNull(problem); Objects.requireNonNull(onRunning);
         var compileRequest = GoJudgeRequests.compile(source);
         var cachedIds = new LinkedHashSet<String>();
@@ -53,6 +71,10 @@ public final class JudgeEngine {
                         verdict = OutputComparator.compare(test.expectedOutput(), execution.files().get("stdout"), test.comparisonMode());
                     }
                     if (verdict == Verdict.SYSTEM_ERROR) throw new JudgeTransportException("JUDGE_RUNTIME_INFRASTRUCTURE_ERROR");
+                    if (failedCase != null && verdict != Verdict.ACCEPTED) {
+                        String output = execution.files().getOrDefault("stdout", "");
+                        failedCase.accept(new ReferenceFailure(test.index(), verdict, output.substring(0, Math.min(2048, output.length()))));
+                    }
                     results.add(new CaseResult(test.index(), verdict, verdict == Verdict.ACCEPTED ? test.score() : BigDecimal.ZERO,
                             ceilUnit(execution.time(), 1_000_000), ceilUnit(execution.memory(), 1024),
                             execution.time(), execution.runTime(), execution.memory()));

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Start the local demo with private env files; never print credential values."""
+"""Start the local backend using the installation's private configuration."""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,9 @@ import hashlib
 import shutil
 import tempfile
 
+parser = argparse.ArgumentParser(allow_abbrev=False)
+parser.add_argument('--test', action='store_true', help='使用后端演示种子，仅供集成测试')
+args = parser.parse_args()
 base = Path(__file__).resolve().parents[1]
 env = dict(os.environ)
 ready_file = base / '.local/backend.ready'
@@ -31,7 +35,7 @@ def read_env(path, allowed):
 read_env(base / '.local/demo.env', {'DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'SPRING_PROFILES_ACTIVE', 'SESSION_COOKIE_SECURE', 'SERVER_PORT'})
 accounts = base / '.local/initial-accounts.env'
 if accounts.exists():
-    read_env(accounts, {'APP_DEMO_PASSWORD_' + user for user in ('ADMIN', 'TEACHER', 'STUDENT', 'STUDENT2')})
+    read_env(accounts, {'APP_BOOTSTRAP_ADMIN_PASSWORD'} | {'APP_DEMO_PASSWORD_' + user for user in ('ADMIN', 'TEACHER', 'STUDENT', 'STUDENT2')})
 ai_env = base / '.local/ai.env'
 if ai_env.exists():
     if ai_env.stat().st_mode & 0o077:
@@ -42,8 +46,11 @@ if (base.parent / '.local/system-judge.env').exists():
     judge_env = base.parent / '.local/system-judge.env'
 if judge_env.exists():
     read_env(judge_env, {'JUDGE_ENABLED', 'JUDGE_BASE_URL', 'JUDGE_TOKEN'})
-env['SPRING_PROFILES_ACTIVE'] = 'demo'
-port = int(env.get('SERVER_PORT', '8080'))
+env['SPRING_PROFILES_ACTIVE'] = 'demo' if args.test else 'installed'
+if not args.test:
+    env.setdefault('APP_BOOTSTRAP_ADMIN_PASSWORD', env.get('APP_DEMO_PASSWORD_ADMIN', ''))
+env['SERVER_PORT'] = os.environ.get('SERVER_PORT', env.get('SERVER_PORT', '8080'))
+port = int(env['SERVER_PORT'])
 with socket.socket() as sock:
     if sock.connect_ex(('127.0.0.1', port)) == 0:
         raise SystemExit(f'Port {port} is already in use; refusing to replace an existing process.')
@@ -84,7 +91,7 @@ else:
 java_args.extend(['-jar', str(runtime_jar)])
 os.chdir(base)
 (base / '.local/backend.pid').write_text(str(os.getpid()))
-print(f'Starting local demo on 127.0.0.1:{port}; logs: backend/.local/backend.log', flush=True)
+print(f'Starting local API on 127.0.0.1:{port}; logs: backend/.local/backend.log', flush=True)
 log = os.open(base / '.local/backend.log', os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
 os.dup2(log, 1)
 os.dup2(log, 2)

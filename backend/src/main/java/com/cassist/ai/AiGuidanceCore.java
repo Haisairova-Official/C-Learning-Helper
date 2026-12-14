@@ -32,13 +32,20 @@ public final class AiGuidanceCore {
     }
 
     public Result analyzeAuthorized(ProblemContext authorizedProblem, String currentCode, AiReplyStyle style, String addressName) throws ProviderException {
+        return analyzeAuthorized(authorizedProblem,currentCode,style,addressName,false);
+    }
+
+    public Result analyzeAuthorized(ProblemContext authorizedProblem, String currentCode, AiReplyStyle style,
+            String addressName, boolean directHelp) throws ProviderException {
         CodeSnapshot snapshot = CodeSnapshot.capture(currentCode, settings.maxCodeBytes());
-        AnalysisRequest request = new AnalysisRequest(systemInstruction + GuidancePrompt.styleInstruction(Objects.requireNonNull(style)),
-                GuidancePrompt.VERSION, authorizedProblem, snapshot, style == AiReplyStyle.TINO ? addressName : "");
+        String instruction = systemInstruction + GuidancePrompt.styleInstruction(Objects.requireNonNull(style));
+        if (directHelp) instruction += GuidancePrompt.DIRECT_HELP;
+        String version = directHelp ? GuidancePrompt.DIRECT_VERSION : GuidancePrompt.VERSION;
+        AnalysisRequest request = new AnalysisRequest(instruction, version, authorizedProblem, snapshot, style == AiReplyStyle.TINO ? addressName : "");
         if (!permits.tryAcquire()) throw new ProviderException(Failure.UNAVAILABLE);
         try {
             Guidance approved = guard.validate(provider.analyze(request), request);
-            return new Result(snapshot.codeHash(), GuidancePrompt.VERSION, provider.mode(), approved);
+            return new Result(snapshot.codeHash(), version, provider.mode(), approved);
         } finally {
             permits.release();
         }

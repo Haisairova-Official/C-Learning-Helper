@@ -1,6 +1,8 @@
 # A 部署与本机启动说明
 
-## 当前本机演示
+## 独立集成测试库
+
+以下步骤用于在单独的开发实例中准备有示例账号的后端。正式课堂和离线网页演示使用[仓库首页的启动入口](../../../README.md)。
 
 真实持久化使用项目私有 MySQL 9.7.1，数据保存在 backend/.local/mysql-data，仅监听 127.0.0.1:33077；这不等同于已完成正式 MariaDB 验收。应用通过 MariaDB Connector/J 连接，Flyway V1–V4 已在该演示库执行通过。
 
@@ -14,7 +16,7 @@ python3 scripts/start-demo-db.py
 
 ```sh
 ./mvnw -B -ntp verify
-python3 scripts/run-demo.py
+python3 scripts/run-demo.py --test
 ```
 
 run-demo.py 读取 backend/.local/demo.env，并在存在时读取 /tmp/cassist-judge-当前用户ID/judge.env。应用监听 127.0.0.1:8080，日志写入 backend/.local/backend.log，PID 写入 backend/.local/backend.pid。Java 以 UTC 时区运行，Session 使用本地 HTTP 允许的 Cookie 配置。

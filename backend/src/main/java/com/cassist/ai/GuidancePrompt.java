@@ -7,6 +7,13 @@ import com.cassist.identity.AiReplyStyle;
 
 public final class GuidancePrompt {
     public static final String VERSION = "c-debug-guidance/0.6";
+    public static final String DIRECT_VERSION = VERSION + "/direct";
+    static final String DIRECT_HELP = """
+
+            学生已确认使用“帮帮我！”。参照教师私有答案核对其代码，直接点明一处最影响结果的偏差，
+            说明应该改变的局部行为和原因，给出一个用公开输入能验证该改动的小步骤。
+            确有依据时给出具体修正方向。以上保密和 JSON 规则仍适用。
+            """;
     private GuidancePrompt() { }
 
     public static String styleInstruction(AiReplyStyle style) {

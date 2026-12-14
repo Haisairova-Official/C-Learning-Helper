@@ -60,12 +60,9 @@ def start_database(base, port=33077, basedir=None):
                 f"CREATE USER IF NOT EXISTS 'c_assist'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
                 "GRANT ALL ON c_assist.* TO 'c_assist'@'127.0.0.1';\n")
             (stage / config.name).write_text(f'DB_URL=jdbc:mariadb://127.0.0.1:{port}/c_assist\n'
-                f'DB_USERNAME=c_assist\nDB_PASSWORD={password}\nSPRING_PROFILES_ACTIVE=demo\nSESSION_COOKIE_SECURE=false\n')
+                f'DB_USERNAME=c_assist\nDB_PASSWORD={password}\nSESSION_COOKIE_SECURE=false\n')
             (stage / engine_file.name).write_text(engine + '\n')
-            if os.environ.get('CASSIST_FRESH_INSTALL') == '1':
-                (stage / accounts.name).write_text(''.join(
-                    f'APP_DEMO_PASSWORD_{user}={secrets.token_urlsafe(20)}\n'
-                    for user in ('ADMIN', 'TEACHER', 'STUDENT', 'STUDENT2')))
+            (stage / accounts.name).write_text(f'APP_BOOTSTRAP_ADMIN_PASSWORD={secrets.token_urlsafe(20)}\n')
             for path in (bootstrap, config, engine_file, accounts):
                 generated = stage / path.name
                 if generated.exists():

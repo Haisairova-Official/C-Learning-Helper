@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="42 42 432 432" width="512" height="512">
+  <title>智针 CPointer</title>
+  <style>
+    .needle-static { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .needle-moving { display: none; }
+      .needle-static { display: inline; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="sspuGrad" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#0A6CC2"/>
+      <stop offset="55%" stop-color="#00A6D6"/>
+      <stop offset="100%" stop-color="#7CC242"/>
+    </linearGradient>
+    <linearGradient id="needleGrad" x1="180" y1="315" x2="330" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A6CC2"/>
+      <stop offset="55%" stop-color="#00D1FF"/>
+      <stop offset="100%" stop-color="#7CC242"/>
+    </linearGradient>
+  </defs>
+  <!-- Scaled up 1.3x to fill ~78% of canvas cleanly without outer petals -->
+  <g transform="translate(256 256) scale(1.3) translate(-256 -256)">
+    <!-- Subtle Dashed Orbit Track -->
+    <circle cx="256" cy="256" r="150" fill="none" stroke="#0A6CC2" stroke-width="1.8" stroke-dasharray="5 8" opacity="0.20"/>
+
+    <!-- Central CPointer Bold C (SSPU Blue to Bud Green gradient) -->
+    <g id="cpointer-c">
+      <path d="M 355.59,172.44 A 130.00,130.00 0 1,0 355.59,339.56 L 317.28,307.42 A 80.00,80.00 0 1,1 317.28,204.58 Z" fill="url(#sspuGrad)"/>
+      <path d="M 188.51,336.43 A 105,105 0 0,1 154.58,283.18" fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M 154.58,228.82 A 105,105 0 0,1 188.51,175.57" fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+    <circle cx="188.51" cy="336.43" r="6" fill="#0A6CC2" stroke="#FFFFFF" stroke-width="3.2"/>
+    <circle cx="154.58" cy="283.18" r="6" fill="#0A6CC2" stroke="#FFFFFF" stroke-width="3.2"/>
+    <circle cx="154.58" cy="228.82" r="6" fill="#00A8C6" stroke="#FFFFFF" stroke-width="3.2"/>
+    <circle cx="188.51" cy="175.57" r="6" fill="#7CC242" stroke="#FFFFFF" stroke-width="3.2"/>
+    </g>
+
+    <!-- Core C Pointer (* + ->) Compass Needle -->
+    <defs>
+      <g id="pointer-needle">
+        <path d="M 243.31,258.76 L 277.51,224.56 L 265.38,219.05 L 307.85,204.15 L 292.95,246.62 L 287.44,234.49 L 253.24,268.69 Z" fill="url(#needleGrad)"/>
+        <path d="M 254.18,262.78 L 293.36,273.28 L 296.99,259.72 L 257.82,249.22 Z" fill="url(#needleGrad)"/>
+        <path d="M 249.22,257.82 L 259.72,296.99 L 273.28,293.36 L 262.78,254.18 Z" fill="url(#needleGrad)"/>
+        <path d="M 251.04,251.04 L 222.36,279.72 L 232.28,289.64 L 260.96,260.96 Z" fill="url(#needleGrad)"/>
+        <path d="M 257.82,249.22 L 218.64,238.72 L 215.01,252.28 L 254.18,262.78 Z" fill="url(#needleGrad)"/>
+        <path d="M 262.78,254.18 L 252.28,215.01 L 238.72,218.64 L 249.22,257.82 Z" fill="url(#needleGrad)"/>
+      </g>
+    </defs>
+    <use href="#pointer-needle" class="needle-static"/>
+    <use href="#pointer-needle" class="needle-moving">
+      <animateTransform attributeName="transform" type="rotate" values="0 256 256;720 256 256;720 256 256" keyTimes="0;0.65;1" calcMode="spline" keySplines="0.25 0.1 0.25 1;0 0 1 1" dur="4s" repeatCount="indefinite"/>
+    </use>
+
+    <!-- AkiACG Accent: Lavender-Purple Orbital Arc & Moonlight Gold Sparkles -->
+    <g id="akiacg-accent">
+      <path d="M 302.35,113.34 A 150,150 0 0,1 393.03,194.99" fill="none" stroke="#BC8CFF" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M 366.41,119.38 Q 369.38,130.41 380.41,133.38 Q 369.38,136.35 366.41,147.38 Q 363.44,136.35 352.41,133.38 Q 363.44,130.41 366.41,119.38 Z" fill="#BC8CFF" stroke="#FFFFFF" stroke-width="1.6"/>
+      <path d="M 408.42,159.50 Q 410.26,166.16 416.92,168.00 Q 410.26,169.84 408.42,176.50 Q 406.58,169.84 399.92,168.00 Q 406.58,166.16 408.42,159.50 Z" fill="#FFD166"/>
+      <circle cx="293.01" cy="107.54" r="3.8" fill="#FFD166"/>
+    </g>
+  </g>
+</svg>

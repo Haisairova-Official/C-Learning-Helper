@@ -317,3 +317,28 @@ UserView：`{id,username,displayName,role,studentNumber,nickname,bio,aiReplyStyl
 - result：`{verdict,stdout,stderr,compileMessage,timeMs,memoryKb}`，标准输出仅来自学生代码与自填数据；异常返回SYSTEM_ERROR，不返回评测服务内部错误。
 - 代码遵守题目长度与语言限制，代码加自备测试程序合计64KiB，标准输入/预期输出各最多64KiB。复用go-judge隔离环境，CPU最多3秒、实际最多10秒、内存最多256MiB，取题目较低限制，输出最多64KiB，进程数1，编译沿既有10/20秒限制。
 - 函数题需自备driverCode（含main），接在学生函数后编译；绝不拼接教师私有模板、答案或隐藏用例。正式提交仍只含学生函数。预期输出使用现有EXACT比对规则。无正式提交或成绩写入，无数据库迁移。
+
+## 章节练习（2026-11-23）
+
+- 主 Agent 维护 V13、章节/维度、掌握度、评分配置与集成。教师 GET/POST /api/teacher/chapters，列表为 Chapter[]，创建 {title,dimensions:string[]}，返回 Chapter。Chapter={id,title,dimensions:[{id,title}]}。教师 POST /api/teacher/chapters/{id}/generations，提交 {dimensionId,libraryId,language:"C17"|"CPP17"}，返回 {id,status}；GET /api/teacher/chapters/{id}/generations 返回最近任务列表，每项含 id,status,problemId,message。任务状态 QUEUED/RUNNING/COMPLETED/FAILED；通过后加入所选题库，按现有作业流程发布。
+- 学生 GET /api/chapters，返回本人可见的 Chapter[]；GET /api/chapters/{id}/mastery 返回 {id,title,dimensions:[{id,title,score:number|null}]}。按本人已分配的作业授权。练习元数据与帮助资格接口见下。管理员按章节读写评分规则，接口见本页「分章评分、预设和考试」。
+- 作答页 POST /api/practice/pulse，{assignmentId,problemId,problemVersionId,event:"OPEN"|"EDIT"|"TICK"|"PAUSE"}，响应 {chapterId,chapterTitle,dimensionTitle,helpAvailable}（无章节的三个字段为 null）。已有普通 AI /api/ai/analyses 接受可选布尔 directHelp，true 表示用户已确认“帮帮我！”。沿用原轮询响应和 AI 开关。
+- `pulse` 可带 `tabId`（1–64 位 ASCII 字母、数字或连字符）。客户端每个作答视图生成独立标识，聚焦时 OPEN、编辑时 EDIT、可见时约每 10 秒 TICK、失焦时 PAUSE。同一学生同题的重叠时间按并集合计，计时服务不接受客户端时长。旧题同样支持计时与“帮帮我！”。
+- 普通与增强指导使用记录在本人首次成功读取该分析后更新。增强帮助需要前端确认与后端同时满足该题用时严格大于 300000 毫秒、已实际获得普通指导至少 6 次。后台保留提交时的指标快照与题目级帮助标记。
+- 截止事件配置为 ACCEPTED 时，以成功提交到达服务端的时刻作为计时终点。异步判定期间出现新的编辑或后续提交时，先前提交的完成通知不能关闭新的作答。
+- 学生 `GET /api/chapters/problem?assignmentId=…&problemId=…&problemVersionId=…` 在校验本人作业和题目版本后返回 `{chapterId,chapterTitle,dimensionTitle}`。旧题对应字段为空。
+- 管理员评分接口的 `recencyWeights` 可为 null，或由早到晚排列的 20 个严格递增正数（最大 1000000）。为 null 时使用 `recencyPower`。其余字段、默认值及生效方式见[章节练习说明](../implementation/A/CHAPTER_PRACTICE.md)。
+
+## 2026-11-23 题库删除和生成记录
+
+教师可管理本人的题库，管理员可管理全部题库。DELETE /api/teacher/libraries/{id}/problems/{problemId} 移除当前库的成员关系；DELETE /api/teacher/libraries/{id} 删除题库入口。成功返回 204，均要求 CSRF。已发布作业继续引用原题版本。生成记录新增 inLibrary，表示题目当前仍在目标库。
+
+## 出题难度和考点复核
+
+教师生成请求新增可选 difficulty（BASIC、STANDARD、ADVANCED），旧请求默认 BASIC。生成记录返回难度，历史未知的记录返回 null。V15 仅补充生成任务的难度字段，由 A 维护。前端负责选择与回显，C 负责创作、审题和入库前验证。
+
+## 分章评分、预设和考试
+
+V16 新增章节评分字段、独立命名预设、考试及考生记录。管理员通过 GET/PUT `/api/admin/chapters/{id}/scoring` 读写原 Policy 结构；GET/POST `/api/admin/scoring-presets` 列表和新建预设。创建提交 `{name,policy}`，返回 201 和 `{id,name,policy}`。载入为副本，套用通过同一章节 PUT。旧公共设置复制给现有章节，停止全局写入。
+
+教师或管理员 POST `/api/teacher/exams`，填写 title、classId、libraryId、opensAt、closesAt、mode（UNIFIED 或 INDIVIDUAL），个人限时另填 durationMinutes。班级与题库归属沿用现有权限。GET `/api/exams`、GET `/api/exams/{id}` 按角色与班级过滤；学生 POST `/api/exams/{id}/start`、POST `/api/exams/{id}/finish` 开考与交卷，每人每场只分配一次截止时间。读取考卷、试运行、正式提交复用既有入口，须有有效的考试记录。普通作业列表排除考试。考试状态与成绩以服务器为准，截止时已入队的代码继续评测。GET `/api/teacher/exams/{id}/results?page=1&pageSize=50` 按教学权限查询参试状态与成绩。

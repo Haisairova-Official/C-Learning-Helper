@@ -1,5 +1,9 @@
 # 下次继续入口
 
+## 2026-11-23 智针 CPointer 与章节练习
+
+正式名称为「智针 CPointer」，标识原件的项目内版本在 `frontend/public/brand/`。章节出题、求助与个人掌握度已接入本机课堂。线上模型生成质量仍需结合真实教学材料验收。角色入口、参数和验证结果见[章节练习交接](implementation/A/CHAPTER_PRACTICE.md)。
+
 ## 安装与启动
 
 根目录提供 Linux 和 Windows 原生安装及启动入口，默认 80 端口。当前 Linux 服务已复验，Windows x64 已交叉构建，下一步是在 Windows 真机运行安装自检。见 [安装交接](implementation/A/INSTALL_RUN.md)。

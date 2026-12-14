@@ -4,6 +4,7 @@ import com.cassist.ai.web.AiAnalysisController;
 import com.cassist.common.*;
 import com.cassist.identity.*;
 import com.cassist.problem.*;
+import com.cassist.practice.PracticeService;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,8 +23,9 @@ class AiAnalysisControllerTest {
     private final AiRuntime runtime = mock(AiRuntime.class);
     private final ProfileService profiles = mock(ProfileService.class);
     private final Actor student = new Actor("student-one", Role.STUDENT);
-    private final AiAnalysisController controller = new AiAnalysisController(actors, jobs, jdbc, problems, runtime, profiles);
-    private AiAnalysisController.Request request() { return new AiAnalysisController.Request("a", "p", "v", "int x;", null); }
+    private final PracticeService practice = mock(PracticeService.class);
+    private final AiAnalysisController controller = new AiAnalysisController(actors, jobs, jdbc, problems, runtime, profiles, practice);
+    private AiAnalysisController.Request request() { return new AiAnalysisController.Request("a", "p", "v", "int x;", null, false); }
     private void authorize() {
         when(actors.require()).thenReturn(student);
         when(jdbc.queryForObject("SELECT ai_enabled FROM assignment WHERE id=?",Boolean.class,"a")).thenReturn(true);
@@ -97,5 +99,45 @@ class AiAnalysisControllerTest {
         assertEquals("Test User",json.path("addressName").asString());
         assertFalse(json.path("response").has("addressName"));
         assertFalse(json.toString().contains("private-reference"));
+    }
+
+    @Test void helpThresholdIsEnforcedBeforeStartingInference() {
+        authorize();
+        doThrow(new BusinessException(HttpStatus.FORBIDDEN,"HELP_UNAVAILABLE","尚未开放"))
+                .when(practice).requireHelp(student,"p","v");
+        var direct = new AiAnalysisController.Request("a","p","v","int x;",null,true);
+        assertEquals("HELP_UNAVAILABLE",assertThrows(BusinessException.class,()->controller.create(direct)).code());
+        verify(runtime,never()).submit(any(),any(),any());
+        verifyNoInteractions(jobs);
+    }
+
+    @Test void ordinaryRequestsAndOldStoredResponsesCanOmitHelpFlag() {
+        authorize();
+        var json=JsonMapper.builder().build();
+        var ordinary=json.readValue("""
+                {"assignmentId":"a","problemId":"p","problemVersionId":"v","sourceCode":"int x;"}
+                """,AiAnalysisController.Request.class);
+        assertNull(ordinary.directHelp());
+        when(jobs.read(eq("ai_analysis"),eq("old"),eq(student),any())).thenAnswer(invocation ->
+            json.readValue("""
+                {"response":{"id":"old","status":"COMPLETED","providerMode":"DEEPSEEK","summary":"检查边界。","findings":[]},
+                 "assignmentId":"a","problemId":"p","problemVersionId":"v","sourceCode":"int x;","addressName":""}
+                """, invocation.<Class<?>>getArgument(3)));
+        assertEquals("COMPLETED",controller.get("old").status());
+        verify(practice).delivered("old",student,"p",false);
+    }
+
+    @Test void directHelpCountsOnlyWhenAnApprovedReplyIsRetrieved() {
+        authorize();
+        var json=JsonMapper.builder().build();
+        for (String status : List.of("RUNNING","FAILED","COMPLETED")) {
+            when(jobs.read(eq("ai_analysis"),eq(status),eq(student),any())).thenAnswer(invocation ->
+                json.readValue(json.writeValueAsString(Map.of("response",Map.of("id",status,"status",status,
+                    "providerMode","DEEPSEEK","findings",List.of()),"assignmentId","a","problemId","p",
+                    "problemVersionId","v","sourceCode","int x;","directHelp",true)), invocation.<Class<?>>getArgument(3)));
+            assertEquals(status,controller.get(status).status());
+        }
+        verify(practice).delivered("COMPLETED",student,"p",true);
+        verifyNoMoreInteractions(practice);
     }
 }

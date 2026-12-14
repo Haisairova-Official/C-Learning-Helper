@@ -3,6 +3,7 @@ package com.cassist.problem;
 import com.cassist.common.BusinessException;
 import com.cassist.common.PageResult;
 import com.cassist.identity.AccessPolicy;
+import com.cassist.exam.ExamSessions;
 import com.cassist.identity.Actor;
 import com.cassist.identity.Role;
 import java.math.BigDecimal;
@@ -68,6 +69,9 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
             var owners = jdbc.queryForList("SELECT owner_id FROM problem WHERE id=? FOR UPDATE", String.class, id);
             if (owners.isEmpty()) AccessPolicy.notFound();
             access.requireOwner(actor, owners.getFirst());
+            if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM chapter_problem WHERE problem_id=?)", Boolean.class, id))) {
+                throw new BusinessException(HttpStatus.CONFLICT, "VERIFIED_EXERCISE", "此题已通过章节校验，如需更换题目请在章节中重新生成");
+            }
         }
         String state = "PUBLISHED".equals(input.state()) ? "PUBLISHED" : "DRAFT";
         if (state.equals("PUBLISHED")) validatePublish(input);
@@ -134,14 +138,20 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
 
     @Override
     public ProblemSnapshot requireForStudent(Actor actor, String assignmentId, String problemId, String versionId) {
+        requireAssignedVersion(actor,assignmentId,problemId,versionId);
+        return loadForEvaluation(versionId);
+    }
+
+    /** Authorization only, for frequent activity updates that need no private judge materials. */
+    public void requireAssignedVersion(Actor actor, String assignmentId, String problemId, String versionId) {
         access.requireAssignmentRead(actor, assignmentId);
+        ExamSessions.requirePaper(jdbc,actor,assignmentId);
         var opens = jdbc.query("SELECT opens_at FROM assignment WHERE id=?", (rs, n) -> rs.getObject(1, LocalDateTime.class), assignmentId);
         if (opens.isEmpty()) AccessPolicy.notFound();
         if (actor.role() == Role.STUDENT && now().isBefore(opens.getFirst()))
             throw new BusinessException(HttpStatus.FORBIDDEN, "ASSIGNMENT_NOT_OPEN", "作业尚未开放");
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM assignment_problem ap JOIN problem_version pv ON pv.id=ap.problem_version_id WHERE ap.assignment_id=? AND pv.problem_id=? AND pv.id=?", Integer.class, assignmentId, problemId, versionId);
         if (count == null || count == 0 || !selection.versions(actor,assignmentId).contains(versionId)) AccessPolicy.notFound();
-        return loadForEvaluation(versionId);
     }
 
     @Override
@@ -239,9 +249,9 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
         if (request.opensAt()==null || request.closesAt()==null || !request.closesAt().isAfter(request.opensAt())) invalid("截止时间须晚于开放时间");
         List<String> problemIds=request.problemIds();
         if(request.libraryId()!=null && !request.libraryId().isBlank()) {
-            var owners=jdbc.queryForList("SELECT owner_id FROM problem_library WHERE id=?",String.class,request.libraryId());
+            var owners=jdbc.queryForList("SELECT owner_id FROM problem_library WHERE id=? AND deleted_at IS NULL FOR UPDATE",String.class,request.libraryId());
             if(owners.isEmpty()) AccessPolicy.notFound(); access.requireOwner(actor,owners.getFirst());
-            problemIds=jdbc.queryForList("SELECT problem_id FROM library_problem WHERE library_id=? ORDER BY position,problem_id",String.class,request.libraryId());
+            problemIds=jdbc.queryForList("SELECT problem_id FROM library_problem WHERE library_id=? ORDER BY position,problem_id FOR UPDATE",String.class,request.libraryId());
         }
         if(problemIds==null || problemIds.isEmpty() || problemIds.size()>100 || problemIds.stream().distinct().count()!=problemIds.size()) invalid("请选择包含 1 至 100 道题目的题库");
         List<TeacherProblemView> problems=problemIds.stream().map(id->teacherProblem(actor,id)).toList();
@@ -272,6 +282,7 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
     @Transactional
     public AssignmentView updateAssignment(Actor actor,String id,AssignmentUpdate request) {
         access.requireAssignmentManage(actor,id);
+        if (ExamSessions.isExam(jdbc,id)) invalid("考试发布后不能通过作业设置修改");
         if(request==null || request.title()==null || request.title().isBlank()) invalid("请输入作业名称");
         String title=request.title().strip();
         if(title.codePointCount(0,title.length())>200) invalid("作业名称不能超过 200 字");
@@ -291,6 +302,7 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
     public PageResult<AssignmentView> assignments(Actor actor, boolean teacher, int page, int pageSize) {
         pagination(page,pageSize); if (teacher) access.requireManager(actor);
         String condition = teacher ? actor.role()==Role.ADMIN ? "1=1" : "a.owner_id=?" : "EXISTS(SELECT 1 FROM assignment_class ac JOIN class_member cm ON cm.class_id=ac.class_id WHERE ac.assignment_id=a.id AND cm.student_id=?)";
+        condition += " AND NOT EXISTS (SELECT 1 FROM teaching_exam e WHERE e.assignment_id=a.id)";
         List<Object> args=new ArrayList<>(); if (!(teacher && actor.role()==Role.ADMIN)) args.add(actor.id());
         long total=jdbc.queryForObject("SELECT COUNT(*) FROM assignment a WHERE "+condition,Long.class,args.toArray());
         args.add(pageSize);args.add((page-1)*pageSize);
@@ -300,6 +312,7 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
 
     public AssignmentView assignmentView(Actor actor,String id) {
         access.requireAssignmentRead(actor,id);
+        ExamSessions.requirePaper(jdbc,actor,id);
         var row=jdbc.queryForMap("SELECT title,opens_at,closes_at FROM assignment WHERE id=?",id);
         var classNames=jdbc.queryForList("SELECT c.name FROM classroom c JOIN assignment_class ac ON ac.class_id=c.id WHERE ac.assignment_id=? ORDER BY c.name",String.class,id);
         var progress=actor.role()==Role.STUDENT ? problemProgress(actor.id(),id) : Map.<String,ProblemProgress>of();
@@ -315,7 +328,7 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
         int questionCount=options.selectionMode().equals("PER_STUDENT_RANDOM")?options.drawCount():problems.size();
         BigDecimal maximum=options.selectionMode().equals("PER_STUDENT_RANDOM")?problems.getFirst().maxScore().multiply(BigDecimal.valueOf(questionCount)):problems.stream().map(ProblemSummary::maxScore).reduce(BigDecimal.ZERO,BigDecimal::add);
         Score score=actor.role()==Role.STUDENT ? score(actor.id(),id) : new Score(0,BigDecimal.ZERO);
-        return new AssignmentView(id,(String)row.get("title"),String.join("、",classNames),times[0],times[1],problems,score.completed(),score.score(),maximum,"PUBLISHED",options.selectionMode(),questionCount,actor.role()==Role.STUDENT?questionCount:poolSize,options.aiEnabled(),options.chatEnabled());
+        return new AssignmentView(id,(String)row.get("title"),String.join("、",classNames),times[0],times[1],problems,score.completed(),score.score(),maximum,"PUBLISHED",options.selectionMode(),questionCount,actor.role()==Role.STUDENT?questionCount:poolSize,options.aiEnabled(),options.chatEnabled(),ExamSessions.isExam(jdbc,id));
     }
 
     public PageResult<ResultView> results(Actor actor,String assignmentId,int page,int pageSize) {
@@ -327,6 +340,12 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
             return new ResultView(id,name,score.completed(),assignment.questionCount(),score.score(),assignment.maxScore());
         }).toList();
         return new PageResult<>(rows,page,pageSize,ids.size());
+    }
+
+    public BigDecimal ownPoints(Actor actor,String assignment) {
+        if (actor.role()!=Role.STUDENT) AccessPolicy.forbidden();
+        access.requireAssignmentRead(actor,assignment);
+        return score(actor.id(),assignment).score();
     }
 
     private Score score(String studentId,String assignmentId) {
@@ -393,7 +412,7 @@ public class TeachingService implements ProblemAccessPort, DraftImportPort {
     public record ClassView(String id,String name,int memberCount){}
     public record MemberView(String id,String name,String studentNumber){}
     public record ProblemSummary(String id,String versionId,String title,BigDecimal maxScore,ProblemProgress progress){}
-    public record AssignmentView(String id,String title,String className,Instant opensAt,Instant closesAt,List<ProblemSummary> problems,int completedCount,BigDecimal score,BigDecimal maxScore,String state,String selectionMode,int questionCount,int poolSize,boolean aiEnabled,boolean chatEnabled){}
+    public record AssignmentView(String id,String title,String className,Instant opensAt,Instant closesAt,List<ProblemSummary> problems,int completedCount,BigDecimal score,BigDecimal maxScore,String state,String selectionMode,int questionCount,int poolSize,boolean aiEnabled,boolean chatEnabled,boolean exam){}
     public record AssignmentRequest(String title,String classId,List<String> problemIds,Instant opensAt,Instant closesAt,String libraryId,String selectionMode,Integer drawCount,Boolean aiEnabled,Boolean chatEnabled){
         public AssignmentRequest(String title,String classId,List<String> problemIds,Instant opensAt,Instant closesAt){this(title,classId,problemIds,opensAt,closesAt,null,"FULL",null,true,false);}
     }

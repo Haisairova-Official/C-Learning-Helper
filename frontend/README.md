@@ -1,4 +1,4 @@
-# C 课堂前端
+# 智针 CPointer 前端
 
 Vue 3 / TypeScript / Vite / Element Plus / Monaco Editor。接口基线见 [CONTRACTS.md](../docs/agents/CONTRACTS.md)，当前接入需求见 [D 接入说明](../docs/implementation/D/INTEGRATION_REQUESTS.md)。
 
@@ -11,15 +11,13 @@ npm ci
 npm run dev
 ```
 
-默认开发模式由 .env.development 显式开启本地模拟，页面持续显示演示标记。模拟不执行 C 代码，不调用学校 AI，评测返回固定展示结果；不能作为业务正确性证据。
-
-连接本地真实后端：
+默认连接真实后端。需要离线演示时显式传入 `--test`：
 
 ```sh
-npm run dev:api
+npm run dev -- --test
 ```
 
-开发服务器监听 `0.0.0.0:5173`，可从本机 http://127.0.0.1:5173/ 或局域网 http://192.168.2.100:5173/ 访问（后者为当前 IP）。`/api` 由 Vite 代理到 http://127.0.0.1:8080。后端尚未启动或接口返回错误时直接提示，不回退模拟数据。
+开发服务器默认监听 `0.0.0.0:5173`，普通模式通过同源 `/api` 访问本机 8080 端口的后端。离线演示使用模拟账号和内存题库，评测和 AI 显示示例结果。需要真实服务的管理操作会给出提示。
 
 ## 验证与部署
 
@@ -29,7 +27,7 @@ npm run test
 npm run build
 ```
 
-生产 dist/ 始终使用真实 API；DEV-only 模拟模块从构建中移除。Nginx 将前端路由 fallback 到 index.html，将 /api 转发到后端，使用同域 HTTPS。
+普通构建写入 `dist/`，只包含真实接口实现。使用 `npm run build -- --test` 单独构建 `dist-test/`。根目录启动器按参数选择相应目录。独立部署正式站点时，Nginx 将页面路由回退到 index.html，将 /api 转发到后端。
 
 Monaco 按作答路由懒加载，编辑器资源较大，构建会提示约 2.7 MB 的压缩前分块；当前不影响构建成功，后续可优化贡献模块及缓存。
 

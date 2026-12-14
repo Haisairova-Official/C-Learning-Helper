@@ -53,6 +53,21 @@ class AiGuidanceCoreTest {
                 () -> new AiGuidanceCore(new MockAiProvider(), settings(ProviderMode.SCHOOL)));
     }
 
+    @Test void directHelpRetainsPrivateContextGuardAndChangesOnlyTheInstruction() throws Exception {
+        AtomicReference<AnalysisRequest> seen=new AtomicReference<>();
+        AiProvider provider=provider(r -> {
+            seen.set(r);
+            return new Guidance("先检查循环结束条件。",List.of());
+        });
+        var core=new AiGuidanceCore(provider,settings(ProviderMode.SCHOOL));
+        var direct=core.analyzeAuthorized(PROBLEM,"int x;",com.cassist.identity.AiReplyStyle.GUIDED,"",true);
+        assertEquals(GuidancePrompt.DIRECT_VERSION,direct.promptVersion());
+        assertTrue(seen.get().systemInstruction().startsWith(GuidancePrompt.load()));
+        assertTrue(seen.get().systemInstruction().contains("直接点明"));
+        assertEquals(PROBLEM.referenceAnswer(),seen.get().problem().referenceAnswer());
+        assertFalse(direct.toString().contains("private_value"));
+    }
+
     @Test void codeInjectionIsKeptSeparateFromFixedSystemInstruction() throws Exception {
         AtomicReference<AnalysisRequest> seen = new AtomicReference<>();
         AiProvider provider = provider(r -> {

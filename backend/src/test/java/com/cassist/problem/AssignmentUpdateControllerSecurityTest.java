@@ -48,7 +48,7 @@ class AssignmentUpdateControllerSecurityTest {
         service=context.getBean(TeachingService.class);
         when(service.updateAssignment(any(),eq("a"),any())).thenReturn(new TeachingService.AssignmentView("a","新作业","班级",
                 Instant.parse("2026-11-06T01:02:03Z"),Instant.parse("2026-11-07T01:02:03Z"),List.of(),0,BigDecimal.ZERO,
-                BigDecimal.ZERO,"PUBLISHED","FULL",0,0,false,true));
+                BigDecimal.ZERO,"PUBLISHED","FULL",0,0,false,true,false));
     }
     @AfterEach void close() {context.close();}
     private RequestPostProcessor signedIn(Role role) {

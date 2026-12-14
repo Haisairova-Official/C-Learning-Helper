@@ -30,6 +30,12 @@ public final class AuthorizedAiGuidanceService {
     }
     public AiGuidanceCore.Result analyze(Actor actor, String assignmentId, String problemId,
             String problemVersionId, String currentCode, AiReplyStyle style, String addressName) throws ProviderException {
+        return analyze(actor,assignmentId,problemId,problemVersionId,currentCode,style,addressName,false);
+    }
+
+    public AiGuidanceCore.Result analyze(Actor actor, String assignmentId, String problemId,
+            String problemVersionId, String currentCode, AiReplyStyle style, String addressName,
+            boolean directHelp) throws ProviderException {
         ProblemSnapshot snapshot = Objects.requireNonNull(problems.requireForStudent(
                 actor, assignmentId, problemId, problemVersionId), "Authorization port returned no problem");
         if (!problemId.equals(snapshot.problem().id()) || !problemVersionId.equals(snapshot.problem().versionId()))
@@ -50,6 +56,6 @@ public final class AuthorizedAiGuidanceService {
         }
         ProblemContext context = new ProblemContext(assignmentId, problemId, problemVersionId,
                 statement.toString(), snapshot.referenceAnswer());
-        return core.analyzeAuthorized(context, currentCode, style, addressName);
+        return core.analyzeAuthorized(context, currentCode, style, addressName, directHelp);
     }
 }

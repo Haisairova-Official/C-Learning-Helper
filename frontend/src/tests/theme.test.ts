@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { colorScheme, followSystemTheme } from '../theme';
+import { colorScheme, followSystemTheme, setThemePreference, themePreference } from '../theme';
 
 function fixture(dark = false, legacy = false) {
   const classes = new Set(['existing-class']);
@@ -71,5 +71,63 @@ describe('system color scheme', () => {
     const browser = { matchMedia: () => ({ matches: true }) } as unknown as Pick<Window, 'matchMedia'>;
     expect(() => followSystemTheme(browser, f.root)()).not.toThrow();
     expect(colorScheme.value).toBe('dark');
+  });
+});
+
+
+describe('manual appearance selection', () => {
+  it('remembers a selection after reload and resumes system updates on demand', () => {
+    const f = fixture();
+    const values = new Map<string, string>();
+    const localStorage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    const browser = { ...f.browser, localStorage };
+    let stop = followSystemTheme(browser, f.root);
+    setThemePreference('dark');
+    expect(f.classes.has('dark')).toBe(true);
+    f.change(true);
+    f.change(false);
+    expect(colorScheme.value).toBe('dark');
+    stop();
+
+    stop = followSystemTheme(browser, f.root);
+    expect(themePreference.value).toBe('dark');
+    expect(colorScheme.value).toBe('dark');
+    setThemePreference('system');
+    expect(colorScheme.value).toBe('light');
+    f.change(true);
+    expect(colorScheme.value).toBe('dark');
+    setThemePreference('light');
+    expect(colorScheme.value).toBe('light');
+    stop();
+  });
+
+  it.each([true, false])('crossfades later changes only when motion is enabled (%s)', async motion => {
+    const f = fixture();
+    const startViewTransition = vi.fn(async (render: () => Promise<void>) => render());
+    Object.defineProperty(f.root, 'ownerDocument', { value: { startViewTransition, visibilityState: 'visible' } });
+    const browser = { matchMedia: (query: string) => query.includes('reduced-motion')
+      ? { matches: motion } as MediaQueryList : f.browser.matchMedia() };
+    const stop = followSystemTheme(browser, f.root);
+    expect(startViewTransition).not.toHaveBeenCalled();
+    setThemePreference('dark');
+    expect(startViewTransition).toHaveBeenCalledTimes(motion ? 1 : 0);
+    expect(f.root.style.colorScheme).toBe('dark');
+    stop();
+  });
+
+  it('allows manual selection when system detection and storage are unavailable', () => {
+    const f = fixture();
+    const browser = {
+      matchMedia: () => { throw new Error('unsupported'); },
+      get localStorage() { throw new Error('blocked'); },
+    } as unknown as Window;
+    const stop = followSystemTheme(browser, f.root);
+    expect(themePreference.value).toBe('system');
+    setThemePreference('dark');
+    expect(colorScheme.value).toBe('dark');
+    stop();
   });
 });

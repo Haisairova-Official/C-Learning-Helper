@@ -24,7 +24,7 @@ class SubmissionRepositoryIntegrationTest {
     @BeforeEach void setup(){
         var ds=new DriverManagerDataSource(System.getenv("DB_URL"),System.getenv("DB_USERNAME"),System.getenv("DB_PASSWORD"));
         jdbc=new JdbcTemplate(ds);jdbc.execute("SET time_zone='+00:00'");
-        repository=new SubmissionRepository(jdbc,new TransactionTemplate(new DataSourceTransactionManager(ds)));
+        repository=new SubmissionRepository(jdbc,new TransactionTemplate(new DataSourceTransactionManager(ds)),org.mockito.Mockito.mock(com.cassist.practice.PracticeService.class));
         submissionId=UUID.randomUUID().toString();taskId=UUID.randomUUID().toString();token=UUID.randomUUID().toString();
         var base=jdbc.queryForList("SELECT id,max_score FROM submission WHERE status='FINISHED' AND verdict='ACCEPTED' ORDER BY submitted_at DESC LIMIT 1").getFirst();
         maxScore=(BigDecimal)base.get("max_score");

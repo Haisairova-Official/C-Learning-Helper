@@ -1,6 +1,7 @@
 package com.cassist.judge.submission;
 
 import com.cassist.common.BusinessException;
+import com.cassist.practice.PracticeService;
 import com.cassist.common.PageResult;
 import com.cassist.judge.core.JudgeModels.*;
 import com.cassist.judge.core.Verdict;
@@ -20,7 +21,13 @@ import java.util.*;
 public class SubmissionRepository {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
-    public SubmissionRepository(JdbcTemplate jdbc, TransactionTemplate tx) { this.jdbc=jdbc; this.tx=tx; }
+    private final PracticeService practice;
+
+    public SubmissionRepository(JdbcTemplate jdbc, TransactionTemplate tx, PracticeService practice) {
+        this.jdbc=jdbc;
+        this.tx=tx;
+        this.practice=practice;
+    }
     private static Instant instant(ResultSet r,String column) throws SQLException {
         LocalDateTime value=r.getObject(column,LocalDateTime.class);
         return value==null?null:value.toInstant(ZoneOffset.UTC);
@@ -43,11 +50,17 @@ public class SubmissionRepository {
                 if(!previous.get().requestHash().equals(hash)) throw new BusinessException(HttpStatus.CONFLICT,"IDEMPOTENCY_CONFLICT","相同请求编号对应不同提交内容");
                 return previous.get();
             }
+            boolean exam=com.cassist.exam.ExamSessions.checkSubmission(jdbc,student,request.assignmentId(),receivedAt);
             Integer active=jdbc.queryForObject("SELECT COUNT(*) FROM submission WHERE student_id=? AND status IN ('QUEUED','COMPILING','RUNNING')",Integer.class,student);
             if(active!=null && active>=5) throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,"TOO_MANY_SUBMISSIONS","正在评测的提交较多，请稍后再试");
             String id=UUID.randomUUID().toString();
             jdbc.update("INSERT INTO submission(id,student_id,assignment_id,problem_id,problem_version_id,source_code,source_hash,language,status,max_score,idempotency_key,request_hash,submitted_at) VALUES (?,?,?,?,?,?,?,?,'QUEUED',?,?,?,?)",
                     id,student,request.assignmentId(),request.problemId(),request.problemVersionId(),request.sourceCode(),sourceHash,request.language(),maxScore,key,hash,LocalDateTime.ofInstant(receivedAt,ZoneOffset.UTC));
+            if (!exam) {
+                var metrics=practice.submitted(student,request.problemId(),request.problemVersionId(),id,receivedAt);
+                jdbc.update("UPDATE submission SET practice_ms=?,practice_guidance=?,practice_help=? WHERE id=?",
+                    metrics.milliseconds(),metrics.guidanceCount(),metrics.usedHelp(),id);
+            }
             jdbc.update("INSERT INTO judge_task(id,submission_id,state,attempt,max_attempts,available_at,created_at,updated_at) VALUES (?,?,'QUEUED',0,3,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",UUID.randomUUID().toString(),id);
             return find(id).orElseThrow();
         });
@@ -103,10 +116,16 @@ public class SubmissionRepository {
             }
             jdbc.update("UPDATE submission SET status=?,verdict=?,score=?,compile_message=?,finished_at=UTC_TIMESTAMP(6) WHERE id=?",
                 outcome.systemError()?"SYSTEM_ERROR":"FINISHED",outcome.verdict().name(),outcome.score(),outcome.compileMessage(),task.submissionId());
+            finishPractice(task.submissionId(), outcome.verdict()==Verdict.ACCEPTED);
             jdbc.update("UPDATE judge_task SET state=?,lease_owner=NULL,lease_token=NULL,lease_until=NULL,last_error_code=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
                 outcome.systemError()?"FAILED":"DONE",outcome.errorCode(),task.id());
         });
     }
+    private void finishPractice(String submissionId, boolean accepted) {
+        jdbc.query("SELECT student_id,problem_id FROM submission WHERE id=?", (org.springframework.jdbc.core.RowCallbackHandler)
+                rs->practice.finished(rs.getString(1),rs.getString(2),submissionId,accepted), submissionId);
+    }
+
     public void recoverExpired() {
         tx.executeWithoutResult(status->{
             var rows=jdbc.queryForList("SELECT id,submission_id,attempt,max_attempts FROM judge_task WHERE state='RUNNING' AND lease_until<=UTC_TIMESTAMP(6) LIMIT 20 FOR UPDATE SKIP LOCKED");
@@ -115,6 +134,7 @@ public class SubmissionRepository {
                 jdbc.update("UPDATE judge_task SET state=?,available_at=UTC_TIMESTAMP(6),lease_owner=NULL,lease_token=NULL,lease_until=NULL,last_error_code='WORKER_LEASE_EXPIRED',updated_at=UTC_TIMESTAMP(6) WHERE id=?",exhausted?"FAILED":"QUEUED",row.get("id"));
                 jdbc.update("UPDATE submission SET status=?,verdict=?,score=NULL,finished_at=? WHERE id=?",exhausted?"SYSTEM_ERROR":"QUEUED",exhausted?"SYSTEM_ERROR":null,
                     exhausted?LocalDateTime.now(ZoneOffset.UTC):null,row.get("submission_id"));
+                if (exhausted) finishPractice((String)row.get("submission_id"),false);
             }
         });
     }

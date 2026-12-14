@@ -17,6 +17,7 @@ GitHub仓库已建立：[C-Learning-Helper](https://github.com/Haisairova-Offici
 
 ## 每个 Agent 都需要阅读
 
+- [章节练习与掌握度需求](../../New%20Options.md) 的三项功能已实现。评分参数由管理员配置，默认值与测试范围见[章节练习交接](../implementation/A/CHAPTER_PRACTICE.md)。
 - [PROJECT_BRIEF.md](PROJECT_BRIEF.md)：用户需求、技术选择、第一版范围和待确认项。
 - [CONTRACTS.md](CONTRACTS.md)：数据和接口约定草案；A 维护，其他 Agent 提出变更请求。
 - [DECISIONS.md](DECISIONS.md)：已定方向与待定方案。

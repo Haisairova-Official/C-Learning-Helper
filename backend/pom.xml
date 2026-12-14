@@ -10,7 +10,7 @@
   <groupId>com.cassist</groupId>
   <artifactId>c-assist-backend</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <name>C language teaching assistant</name>
+  <name>CPointer</name>
   <licenses>
     <license>
       <name>GNU Affero General Public License v3.0 only</name>

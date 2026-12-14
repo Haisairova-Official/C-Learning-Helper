@@ -238,7 +238,8 @@ def install(check):
         npm = str(TOOLS/'node/npm.cmd')
         subprocess.run([npm,'ci','--include=dev','--no-audit','--no-fund'],cwd=ROOT/'frontend',check=True)
         subprocess.run([npm,'run','build'],cwd=ROOT/'frontend',check=True)
-    for p in [BIN/'c-assist-web.exe',BIN/'go-judge.exe',DIST/'index.html',JAR]:
+        subprocess.run([TOOLS/'node/node.exe','scripts/vite.mjs','build','--test'],cwd=ROOT/'frontend',check=True)
+    for p in [BIN/'c-assist-web.exe',BIN/'go-judge.exe',DIST/'index.html',ROOT/'frontend/dist-test/index.html',JAR]:
         if not p.is_file():
             raise RuntimeError('缺少安装产物，请运行 install.bat：' + str(p))
     judge_probe()
@@ -332,8 +333,7 @@ def instance():
                 "CREATE DATABASE IF NOT EXISTS c_assist CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
                 f"CREATE USER IF NOT EXISTS 'c_assist'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
                 "GRANT ALL ON c_assist.* TO 'c_assist'@'127.0.0.1';\n",encoding='utf-8')
-            (stage/'initial-accounts.env').write_text(''.join('APP_DEMO_PASSWORD_'+name+'='+secrets.token_hex(12)+'\n'
-                for name in ('ADMIN','TEACHER','STUDENT','STUDENT2')),encoding='utf-8')
+            (stage/'initial-accounts.env').write_text('APP_BOOTSTRAP_ADMIN_PASSWORD='+secrets.token_hex(20)+'\n', encoding='utf-8')
             rename_retry(stage, target)
     return target, json.loads((target/'settings.json').read_text(encoding='utf-8'))
 
@@ -344,17 +344,42 @@ def database_admin(folder, action):
                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15).returncode == 0
 
 
-def start(port):
+def verify_web_mode(port, demo):
+    with urllib.request.urlopen(f'http://127.0.0.1:{port}/settings', timeout=3) as response:
+        html = response.read(65536)
+    if (b'<meta name="cassist-mode" content="demo">' in html) != demo:
+        raise RuntimeError('此端口正在运行另一种模式，请更换端口或先停止原服务。')
+    return b'<div id="app">' in html
+
+
+def serve_web(port, internal=None):
+    demo = internal is None
+    dist = ROOT/'frontend/dist-test' if demo else DIST
+    url = f'http://127.0.0.1:{port}'
+    def website_ready():
+        return verify_web_mode(port, demo) and (demo or bool(read_json(url+'/api/auth/csrf').get('token')))
+    args = [BIN/'c-assist-web.exe', '--port', str(port), '--dist', dist]
+    args.extend(['--test'] if demo else ['--backend-port', str(internal)])
+    spawn('web-'+str(port), args, dict(os.environ), website_ready, port, '0.0.0.0')
+    print('打开 '+url+'/ 。'+('演示模式，使用模拟数据。' if demo else '局域网设备使用本机 IP。'))
+
+
+def start(port, demo=False):
+    if port in (33077,15050):
+        raise RuntimeError('该端口用于内部服务，请选择其他网页端口。')
+    if demo:
+        serve_web(port)
+        return
     if not (BIN/'c-assist-web.exe').is_file() or not JAR.is_file():
         raise RuntimeError('请先执行 install.bat。')
     marker = BIN/'verified-judge.sha256'
     with (BIN/'go-judge.exe').open('rb') as binary:
         if not marker.is_file() or hashlib.file_digest(binary,'sha256').hexdigest() != marker.read_text():
             raise RuntimeError('本机隔离评测尚未验证，请执行 install.bat --check。')
-    if port in (33077,15050):
-        raise RuntimeError('该端口用于内部服务，请选择其他网页端口。')
     web = 'web-'+str(port)
-    if not owned(PRIVATE/(web+'.pid.json')):
+    if owned(PRIVATE/(web+'.pid.json')):
+        verify_web_mode(port, False)
+    else:
         require_free(port,'0.0.0.0')
     folder, secrets_db = instance()
     env = dict(os.environ)
@@ -374,21 +399,17 @@ def start(port):
     if not running:
         ready.unlink(missing_ok=True)
         save(backend_port_file,str(internal))
-    env.update(SPRING_PROFILES_ACTIVE='demo', DB_USERNAME='c_assist', DB_PASSWORD=secrets_db['db'],
+    env.update(SPRING_PROFILES_ACTIVE='installed', SESSION_COOKIE_SECURE='false', DB_USERNAME='c_assist', DB_PASSWORD=secrets_db['db'],
                DB_URL='jdbc:mariadb://127.0.0.1:33077/c_assist', SERVER_ADDRESS='127.0.0.1',
                SERVER_PORT=str(internal),CASSIST_READY_FILE=str(ready),JUDGE_ENABLED='true',
                JUDGE_BASE_URL=JUDGE_URL,JUDGE_TOKEN=token)
     env.update(line.split('=',1) for line in (folder/'initial-accounts.env').read_text().splitlines())
+    env.setdefault('APP_BOOTSTRAP_ADMIN_PASSWORD', env.get('APP_DEMO_PASSWORD_ADMIN', ''))
     spawn('backend',[TOOLS/'jdk/bin/java.exe','-Duser.timezone=UTC','-jar',JAR],env,
           lambda:ready.is_file() and bool(read_json(api).get('token')),internal)
     bootstrap.unlink(missing_ok=True)
-    url = f'http://127.0.0.1:{port}'
-    def website_ready():
-        with urllib.request.urlopen(url+'/settings',timeout=3) as response:
-            return b'<div id="app">' in response.read(65536) and bool(read_json(url+'/api/auth/csrf').get('token'))
-    spawn(web,[BIN/'c-assist-web.exe','--port',str(port),'--backend-port',str(internal),'--dist',DIST],
-          dict(os.environ),website_ready,port,'0.0.0.0')
-    print('打开 '+url+'/ 。局域网设备使用本机 IP。\n初始账户密码见 '+str(folder/'initial-accounts.env'))
+    serve_web(port, internal)
+    print('初始管理员密码见 '+str(folder/'initial-accounts.env'))
 
 
 def manage(action):
@@ -413,8 +434,9 @@ def main():
     parser = argparse.ArgumentParser()
     actions = parser.add_subparsers(dest='action',required=True)
     actions.add_parser('install').add_argument('--check',action='store_true')
-    run = actions.add_parser('run')
+    run = actions.add_parser('run', allow_abbrev=False)
     run.add_argument('--port',type=int,default=80)
+    run.add_argument('--test',action='store_true')
     run.add_argument('command',choices=['start','status','stop'],default='start',nargs='?')
     args = parser.parse_args()
     if os.name != 'nt':
@@ -427,7 +449,7 @@ def main():
         if args.action == 'install':
             install(args.check)
         elif args.command == 'start':
-            start(args.port)
+            start(args.port, args.test)
         else:
             manage(args.command)
 

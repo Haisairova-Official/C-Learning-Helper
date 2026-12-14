@@ -1,23 +1,75 @@
-/* Light values remain at their original call sites as var() fallbacks. */
+/* The forum accents stay vivid on controls. Links use darker ink on light surfaces. */
 :root {
   color-scheme: light;
+  --forum-blue: #6f95ec;
+  --forum-purple: #9b7be7;
+  --action-gradient: linear-gradient(125deg, var(--forum-blue), var(--forum-purple));
+  --action-ink: #15182d;
+  --rail-wash: #f4f1ff;
+  --code-bg: #ffffff;
+  --code-line: #f3f5fd;
+  --code-selection: #d8defa;
+  --code-inactive-selection: #e8ebf8;
+  --page-bg: #f6f8ff;
+  --surface: #ffffff;
+  --surface-soft: #edf1fb;
+  --sidebar-bg: #eaeefe;
+  --text-primary: #232b42;
+  --text-secondary: #44516e;
+  --text-muted: #586685;
+  --border: #d1d8eb;
+  --border-subtle: #e2e7f4;
+  --accent: #59429c;
+  --accent-soft: #eae5fa;
+  --accent-border: #aa9bce;
+  --focus: #6344af;
+  --success-soft: #e6f3e9;
+  --success-text: #277544;
+  --success-border: #94c8a0;
+  --warning-soft: #fff2d4;
+  --warning-text: #8a6410;
+  --warning-border: #d6b45e;
+  --danger-soft: #fde9e8;
+  --danger-text: #b9413c;
+  --danger-border: #e2a19d;
+  --ink: var(--text-primary);
+  --teal: var(--accent);
+  --muted: var(--text-muted);
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #7762af;
+  --el-color-primary-light-5: #a18cc6;
+  --el-color-primary-light-7: #d2c6ec;
+  --el-color-primary-light-8: #e2d9f2;
+  --el-color-primary-light-9: var(--accent-soft);
+  --el-color-primary-dark-2: #453181;
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border-subtle);
+  --el-fill-color-light: var(--surface-soft);
 }
 
 html.dark {
   color-scheme: dark;
-  --page-bg: #111923;
-  --surface: #19232f;
-  --surface-soft: #202e3c;
-  --sidebar-bg: #102530;
-  --text-primary: #dce6ee;
-  --text-secondary: #b7c7d4;
-  --text-muted: #9aaebd;
-  --border: #3b4d5e;
-  --border-subtle: #2b3c4c;
-  --accent: #62c6c1;
-  --accent-soft: #203b40;
-  --accent-border: #3c7779;
-  --focus: #8ddad3;
+  --rail-wash: #20213d;
+  --code-bg: #101629;
+  --code-line: #1a223b;
+  --code-selection: #3d395e;
+  --code-inactive-selection: #2c2e49;
+  --page-bg: #0e1425;
+  --surface: #171e34;
+  --surface-soft: #202941;
+  --sidebar-bg: #171c33;
+  --text-primary: #e8edfa;
+  --text-secondary: #c1cbe4;
+  --text-muted: #a3afcc;
+  --border: #38425e;
+  --border-subtle: #29334b;
+  --accent: #c5a8ff;
+  --accent-soft: #2a2645;
+  --accent-border: #685688;
+  --focus: #cfb5ff;
   --success-soft: #1d3c32;
   --success-text: #81d8a5;
   --success-border: #467e60;
@@ -53,12 +105,12 @@ html.dark {
   --el-fill-color-darker: #34495a;
   --el-fill-color-blank: var(--surface);
   --el-color-primary: var(--accent);
-  --el-color-primary-light-3: #4ca4a1;
-  --el-color-primary-light-5: #3c7779;
-  --el-color-primary-light-7: #2c5257;
-  --el-color-primary-light-8: #25464b;
+  --el-color-primary-light-3: #a990d4;
+  --el-color-primary-light-5: #685688;
+  --el-color-primary-light-7: #403553;
+  --el-color-primary-light-8: #332c49;
   --el-color-primary-light-9: var(--accent-soft);
-  --el-color-primary-dark-2: #87d9d2;
+  --el-color-primary-dark-2: #d6c0ff;
   --el-color-success: var(--success-text);
   --el-color-success-light-3: #63af87;
   --el-color-success-light-5: #467e60;
@@ -99,23 +151,23 @@ html.dark .el-table {
 
 html.dark .el-button--primary:not(.is-plain, .is-text, .is-link),
 html.dark .el-tag--dark {
-  --el-button-text-color: #102530;
-  --el-button-hover-text-color: #102530;
-  --el-button-active-text-color: #102530;
+  --el-button-text-color: #15182d;
+  --el-button-hover-text-color: #15182d;
+  --el-button-active-text-color: #15182d;
   --el-button-disabled-text-color: #c1d2da;
-  --el-tag-text-color: #102530;
+  --el-tag-text-color: #15182d;
 }
 
-/* Selected controls also use dark ink on the lighter teal fill. */
+/* Keep selection marks legible on the light accent in night mode. */
 html.dark .el-radio-button__original-radio:checked + .el-radio-button__inner,
 html.dark .el-date-table td.current:not(.disabled) .el-date-table-cell__text {
-  color: #102530;
+  color: #15182d;
 }
 html.dark .el-checkbox__input.is-checked .el-checkbox__inner::after {
-  border-color: #102530;
+  border-color: #15182d;
 }
 html.dark .el-radio__input.is-checked .el-radio__inner::after {
-  background: #102530;
+  background: #15182d;
 }
 html.dark .class-card.selected {
   box-shadow: 0 0 0 2px var(--accent-soft);
@@ -127,3 +179,34 @@ html.dark .el-input__wrapper {
 html.dark .el-input__wrapper.is-focus {
   box-shadow: 0 0 0 1px var(--el-input-focus-border-color, var(--accent)) inset;
 }
+
+.el-button--primary:not(.is-plain, .is-text, .is-link, .is-disabled, :disabled) {
+  background: var(--action-gradient);
+  border-color: transparent;
+  color: var(--action-ink);
+}
+.el-button--primary:hover:not(.is-plain, .is-text, .is-link, .is-disabled, :disabled) {
+  background: linear-gradient(125deg, #84a7f5, #ac90ed);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) { animation-duration: 420ms; }
+  ::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: theme-dissolve 420ms cubic-bezier(.42,0,.24,1) both; mix-blend-mode: normal; }
+  ::view-transition { pointer-events: none; }
+  @keyframes theme-dissolve { from { opacity: 0; } to { opacity: 1; } }
+
+  .theme-color-fallback :is(body, .masthead, .side-track, .problem-sheet, .login-story, .login-shell, .login-form, .panel,
+    .chapter-pages, .stats-strip, .theme-picker, .problem-step, .editor-toolbar, .editor-status,
+    .editor-actions, .ai-dialogue, .el-table, .monaco-editor, .monaco-editor-background, .margin, .view-line span) {
+    transition: background-color .42s ease, border-color .42s ease, color .42s ease;
+  }
+  .theme-color-fallback :is(.side-track, .login-story) {
+    --rail-start: var(--rail-wash);
+    --rail-end: var(--sidebar-bg);
+    background: linear-gradient(158deg, var(--rail-start), var(--rail-end) 58%);
+    transition: --rail-start .42s ease, --rail-end .42s ease, color .42s ease, border-color .42s ease;
+  }
+}
+@property --rail-start { syntax: '<color>'; inherits: false; initial-value: #f4f1ff; }
+@property --rail-end { syntax: '<color>'; inherits: false; initial-value: #eaeefe; }

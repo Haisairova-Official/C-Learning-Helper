@@ -1,47 +1,123 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { Collection, Document, Upload, User, DataAnalysis, SwitchButton, Setting, ChatDotRound } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
-import { actor, logout, profile } from './auth';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { Expand, Fold } from '@element-plus/icons-vue';
+import { actor } from './auth';
 import { isMock } from './api';
-import { label } from './lib/format';
-import SidebarAi from './components/SidebarAi.vue';
 import { workspaceAi } from './aiWorkspace';
-import { accountSubtitle, avatarSource } from './lib/profile';
-const route = useRoute(); const router = useRouter();
-const manager = computed(() => actor.value && actor.value.role !== 'STUDENT');
-const displayName = computed(() => profile.value?.nickname || profile.value?.displayName || label(actor.value?.role || ''));
-const subtitle = computed(() => accountSubtitle(actor.value?.role, profile.value));
-const fullSubtitle = computed(() => accountSubtitle(actor.value?.role, profile.value, true));
-const avatar = computed(() => avatarSource(profile.value?.avatarUrl, isMock));
-const avatarFailed = ref(false);
-watch(avatar, () => { avatarFailed.value = false; });
-const nav = computed(() => manager.value ? [{ to: '/teacher/problems', label: '题库管理', icon: Collection }, { to: '/teacher/import', label: '题目导入', icon: Upload }, { to: '/teacher/assignments', label: '作业发布', icon: Document }, { to: '/teacher/classes', label: '教学班级', icon: User }, { to: '/teacher/results', label: '学习情况', icon: DataAnalysis }, ...(actor.value?.role === 'ADMIN' ? [{ to: '/admin/users', label: '用户管理', icon: User }] : [])] : [{ to: '/', label: '我的作业', icon: Document }, { to: route.params.assignmentId && route.params.problemId ? `/ai?assignmentId=${encodeURIComponent(String(route.params.assignmentId))}&problemId=${encodeURIComponent(String(route.params.problemId))}` : route.path === '/ai' ? route.fullPath : '/ai', label: 'AI 辅助', icon: ChatDotRound }]);
-async function signOut() { try { await logout(); await router.replace('/login'); } catch (e) { ElMessage.error((e as Error).message); } }
+import ThemePicker from './components/ThemePicker.vue';
+import CourseSidebar from './components/CourseSidebar.vue';
+
+const route = useRoute();
+const home = computed(() => actor.value && actor.value.role !== 'STUDENT' ? '/teacher/problems' : '/');
+const compact = ref(window.innerWidth <= 760);
+const drawerOpen = ref(false);
+const preferenceKey = 'cassist.sidebar.collapsed';
+let saved = false;
+try { saved = localStorage.getItem(preferenceKey) === 'true'; } catch { /* Use the session default. */ }
+const collapsed = ref(saved);
+const showForAi = ref(false);
+const expanded = computed(() => compact.value ? drawerOpen.value : !collapsed.value || showForAi.value);
+const toggleLabel = computed(() => expanded.value ? '收起侧栏' : '展开侧栏');
+
+function toggleSidebar() {
+  if (compact.value) { drawerOpen.value = !drawerOpen.value; return; }
+  collapsed.value = expanded.value;
+  showForAi.value = false;
+  try { localStorage.setItem(preferenceKey, String(collapsed.value)); } catch { /* Keep the session choice. */ }
+}
+function closeTransient() {
+  drawerOpen.value = false;
+  showForAi.value = false;
+}
+function resize() {
+  const next = window.innerWidth <= 760;
+  if (next === compact.value) return;
+  compact.value = next;
+  closeTransient();
+}
+window.addEventListener('resize', resize);
+onBeforeUnmount(() => window.removeEventListener('resize', resize));
+watch(() => route.fullPath, closeTransient);
+watch(() => workspaceAi.busy, busy => {
+  if (!busy) return;
+  if (compact.value) drawerOpen.value = true;
+  else if (collapsed.value) showForAi.value = true;
+});
 </script>
+
 <template>
-  <div v-if="route.path === '/login'" class="login-shell"><RouterView /></div>
-  <div v-else class="app-shell" :class="{ 'has-ai-panel': workspaceAi.active }">
-    <aside class="sidebar">
-      <RouterLink class="brand" :to="manager ? '/teacher/problems' : '/'"><span class="brand-mark">C</span><span>C 课堂<small>程序设计教学空间</small></span></RouterLink>
-      <div class="nav-caption">{{ manager ? '教学管理' : '学习空间' }}</div>
-      <nav aria-label="主导航"><RouterLink v-for="item in nav" :key="item.to" :to="item.to" :class="{ active: route.path === item.to.split('?')[0] || (item.to === '/teacher/problems' && route.path.startsWith('/teacher/problems/')) }" :aria-label="item.label" :title="item.label"><el-icon><component :is="item.icon" /></el-icon>{{ item.label }}</RouterLink><RouterLink to="/settings" :class="{ active: route.path === '/settings' }" aria-label="账号设置" title="账号设置"><el-icon><Setting /></el-icon>账号设置</RouterLink></nav>
-      
-      <SidebarAi />
-      <div class="account"><RouterLink class="account-profile" to="/settings" :aria-label="`${displayName}，账号设置`" :title="`${displayName} · ${fullSubtitle}，点击进入账号设置`"><span class="avatar"><img v-if="avatar && !avatarFailed" :src="avatar" alt="我的头像" @error="avatarFailed = true" /><template v-else>{{ [...displayName][0] || '我' }}</template></span><span class="account-name"><strong>{{ displayName }}</strong><small :class="{ 'student-identity': actor?.role === 'STUDENT' }">{{ subtitle }}</small></span></RouterLink><button aria-label="退出登录" class="icon-button" @click.stop="signOut"><el-icon><SwitchButton /></el-icon></button></div>
-    </aside>
-    <div class="main-shell">
-      <header class="topbar"><span class="breadcrumb">C 语言程序设计 <span>/</span> <strong>{{ route.meta.title }}</strong></span><span v-if="isMock" class="mode-pill demo"><i></i>演示模式</span></header>
-      <div v-if="isMock" class="demo-banner" role="status"><strong>演示模式</strong> · 使用模拟数据，代码不实际运行，AI 内容为示例。</div>
-      <main><RouterView :key="route.fullPath" /></main>
+  <div v-if="route.path === '/login'" class="login-shell">
+    <div class="login-appearance"><ThemePicker /></div>
+    <RouterView />
+  </div>
+  <div v-else class="classroom" :class="{ folded: !expanded }">
+    <header class="masthead">
+      <div class="mast-left">
+        <button class="sidebar-toggle" type="button" :title="toggleLabel" :aria-label="toggleLabel"
+          :aria-expanded="expanded" :aria-controls="compact ? 'mobile-sidebar' : 'desktop-sidebar'" @click="toggleSidebar">
+          <component :is="expanded ? Fold : Expand" aria-hidden="true" /><span>{{ toggleLabel }}</span>
+        </button>
+        <RouterLink class="course-mark" :to="home" aria-label="智针 CPointer 首页"><img :src="'/brand/cpointer.svg?v=2'" width="34" height="34" alt=""><strong>智针 <span>CPointer</span></strong></RouterLink>
+        <span class="mast-location">{{ route.meta.title }}</span>
+      </div>
+      <ThemePicker />
+    </header>
+    <div class="classroom-body">
+      <aside v-if="!compact" id="desktop-sidebar" class="side-track" :inert="!expanded" :aria-hidden="!expanded"><CourseSidebar /></aside>
+      <el-drawer v-else v-model="drawerOpen" direction="ltr" title="课程导航" size="min(86vw, 320px)" class="course-drawer">
+        <div id="mobile-sidebar" class="drawer-content"><CourseSidebar @navigate="closeTransient" /></div>
+      </el-drawer>
+      <div class="course-content">
+        <div v-if="isMock" class="demo-banner" role="status"><strong>演示模式</strong> · 使用模拟数据，代码不实际运行，AI 内容为示例。</div>
+        <main><RouterView :key="route.fullPath" /></main>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.has-ai-panel .sidebar{width:288px}.has-ai-panel .main-shell{margin-left:288px}.has-ai-panel .brand,.has-ai-panel .nav-caption,.has-ai-panel nav,.has-ai-panel .account{flex-shrink:0}.has-ai-panel .nav-caption{margin-top:24px}.has-ai-panel .sidebar{height:100dvh;overflow-y:auto}.has-ai-panel .account{margin-top:0}
-@media(max-width:1050px){.has-ai-panel .sidebar{width:250px}.has-ai-panel .main-shell{margin-left:250px}}
-@media(max-width:880px){.has-ai-panel .sidebar nav{margin-top:12px}.has-ai-panel .sidebar nav a{font-size:13px;justify-content:flex-start;gap:10px}}
-@media(max-width:760px){.has-ai-panel .sidebar{position:static;width:100%;height:auto;max-height:none;overflow:visible;flex-direction:column;align-items:stretch;gap:0;padding:12px 16px}.has-ai-panel .main-shell{margin-left:0}.has-ai-panel .sidebar :deep(.sidebar-ai){max-height:340px;min-height:180px;margin:12px 0 0}.has-ai-panel .account{display:none}.has-ai-panel .sidebar nav{display:flex;flex-wrap:wrap;margin-top:0;flex:none}.has-ai-panel .sidebar nav a{padding:8px 12px}.has-ai-panel .nav-caption{display:none}.has-ai-panel .brand{display:none}}
+.login-shell { position: relative; display: flex; flex-direction: column; min-height: 100dvh; }
+.login-appearance { position: absolute; z-index: 1; top: 16px; right: 24px; }
+@media (max-width: 760px), (max-height: 550px) {
+  .login-appearance { position: static; display: flex; justify-content: flex-end; padding: 8px 16px; background: var(--surface); }
+}
+.classroom { --mast-height: 54px; --side-size: clamp(188px, 16vw, 248px); min-height: 100dvh; }
+.masthead { height: var(--mast-height); display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; z-index: 30; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 clamp(14px, 2.3vw, 36px) 0 12px; }
+.mast-left, .course-mark { display: flex; align-items: center; }
+.mast-left { min-width: 0; gap: 13px; }
+.sidebar-toggle { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-secondary); }
+.sidebar-toggle span { display: none; }
+@media (min-width: 960px) {
+  .sidebar-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 88px; padding-inline: 8px; border-color: var(--border); font-size: 12px; }
+  .sidebar-toggle span { display: inline; }
+}
+.sidebar-toggle:hover { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.sidebar-toggle svg { width: 20px; height: 20px; }
+.course-mark { gap: 8px; color: var(--text-primary); white-space: nowrap; }
+.course-mark img { width: 34px; height: 34px; }
+.course-mark strong { font-size: 17px; font-weight: 650; }
+.course-mark strong span { font-size: .92em; }
+.mast-location { padding-left: 15px; margin-left: 3px; border-left: 1px solid var(--border); color: var(--text-muted); font-size: 12px; }
+.classroom-body { display: grid; grid-template-columns: var(--side-size) minmax(0,1fr); }
+.folded .classroom-body { grid-template-columns: 0 minmax(0,1fr); }
+.side-track { min-width: 0; position: sticky; top: var(--mast-height); height: calc(100dvh - var(--mast-height)); overflow: hidden auto; scrollbar-width: thin; align-self: start; border-right: 1px solid var(--border); background: linear-gradient(155deg, var(--rail-wash), var(--sidebar-bg)); }
+.side-track > :deep(.course-sidebar) { width: var(--side-size); }
+.folded .side-track { visibility: hidden; border: 0; }
+.course-content { min-width: 0; }
+.drawer-content { height: 100%; }
+:global(.course-drawer .el-drawer__body) { padding: 0; }
+:global(.course-drawer .el-drawer__header) { margin: 0; padding: 18px 24px; color: var(--text-primary); }
+@media (prefers-reduced-motion: no-preference) { .classroom-body { transition: grid-template-columns .24s cubic-bezier(.22,1,.36,1); } }
+@media (max-width: 760px) {
+  .classroom { --mast-height: 50px; }
+  .classroom-body, .folded .classroom-body { display: block; }
+  .masthead { padding-inline: 6px 12px; }
+  .mast-left { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(.el-drawer-fade-enter-active:has(.course-drawer)), :global(.el-drawer-fade-leave-active:has(.course-drawer)), :global(.course-drawer) { transition-duration: 0s !important; }
+}
+@media (max-width: 540px) { .mast-location { display: none; } }
+@media (max-width: 420px) { .course-mark strong span { display: none; } }
 </style>

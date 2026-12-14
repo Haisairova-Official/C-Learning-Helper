@@ -1,3 +1,4 @@
+import { isMock } from './mode';
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code: string, public traceId?: string) { super(message); }
 }
@@ -11,6 +12,7 @@ async function getCsrf(): Promise<Csrf> {
   return csrfRequest;
 }
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (isMock) throw new ApiError('此操作需要连接正式服务。', 400, 'DEMO_UNSUPPORTED');
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(options.method ?? 'GET')) {

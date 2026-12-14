@@ -1,4 +1,6 @@
-# C-Learning Helper · C 语言教学辅助系统
+# 智针 CPointer · C 语言智能教学考评平台
+
+<img src="frontend/public/brand/cpointer.svg" alt="智针图标" width="80" height="80">
 
 当前为可在本机运行的初步版本。已接通登录、教师题库与作业、Easy Parse 导入、学生在线编程、真实隔离评测、提交历史和成绩查询。
 
@@ -18,11 +20,14 @@
 | 操作 | Windows 命令提示符 | Linux |
 | --- | --- | --- |
 | 改用 9000 端口 | `run.bat --port 9000` | `./run --port 9000` |
+| 启动离线演示 | `run.bat --test` | `./run --test` |
 | 查看运行状态 | `run.bat status` | `./run status` |
 | 停止 | `run.bat stop` | `./run stop` |
 | 检查安装 | `install.bat --check` | `./install.sh --check` |
 
-新安装的演示账号为 `admin`、`teacher`、`student` 和 `student2`，各有独立随机密码。Windows 的初始密码文件位于 `.local/windows/private/instance/initial-accounts.env`，Linux 位于 `backend/.local/initial-accounts.env`。已有数据库沿用原密码。
+普通启动连接真实后端。全新安装只创建管理员 `admin`，初始随机密码保存在 Windows 的 `.local/windows/private/instance/initial-accounts.env` 或 Linux 的 `backend/.local/initial-accounts.env`。已有数据库沿用原账号和密码。
+
+显式传入 `--test` 后，登录页提供演示角色，网页使用模拟数据。演示可以与正式课堂同时运行，指定不同端口即可，例如 `./run --test --port 9000` 或 `run.bat --test --port 9000`。演示操作仅在浏览器中生效，刷新会重置题库修改。
 
 Linux 已在开发机验证网页、接口和隔离编译。Windows 网页入口与评测器已交叉编译，Windows 整机安装及课堂负载仍待实测。平台依赖、数据位置与自检说明见 [安装交接](docs/implementation/A/INSTALL_RUN.md)。正式服务器配置见 [部署说明](docs/implementation/A/DEPLOYMENT.md)。
 
@@ -32,14 +37,12 @@ Linux 已在开发机验证网页、接口和隔离编译。Windows 网页入口
 
 ## 建议体验顺序
 
-1. 用 teacher 登录，在“Easy Parse 导入”粘贴题目材料或上传 TXT/DOCX/JSON。
+1. 用管理员账号创建教师和学生账号。教师登录后，在“Easy Parse 导入”粘贴题目材料或上传 TXT/DOCX/JSON。
 2. 检查题干、样例、参考答案和警告，修正归属不明确的内容，确认导入为草稿。
 3. 在题库补齐计分测试用例、参考答案和资源限制，把题目发布给班级。
-4. 用 student 登录，进入作业，用网页编辑器提交 C / C++ 完整程序或指定函数。
+4. 学生登录后进入作业，用网页编辑器提交 C / C++ 完整程序或指定函数。
 5. 查看真实评测结果、测试点得分、提交历史；用教师账号查看成绩。
 6. 配置 AI 后点击排错指导，使用题干、教师参考答案和当前代码生成有限指导，结果经后端检查后展示。
-
-已准备“第一次练习：输入与输出”和“导入与评测体验”等合成演示数据。测试脚本还会创建标明用途的验收记录。
 
 ## 已实现的主要功能
 
@@ -54,10 +57,14 @@ Linux 已在开发机验证网页、接口和隔离编译。Windows 网页入口
 - 题库到题目的管理层级；作业支持全量、统一随机、每人随机，并固定每名学生的题目与版本。
 - 作业可设置 AI / 讨论开关；点击已发布作业名称可编辑五项参数，日期显示到分钟。逐题聊天室显示作者头像，支持教师与管理员撤回、作业范围禁言及名单解禁。
 - 长题干下编辑区保持可见；AI 按钮在代码旁，回复在左侧对话框；Tino 使用已有素材和按账号解锁的第四种风格。
+- 教师在题库中点击「AI 出题」，选择教学维度。生成时会参考库内已有题目避开重复，并复核题面措辞、编译参考程序、校验全部用例。教师可从题库移除单题或删除整库，已发布作业及提交记录会保留。
+- 学生在作答前能看到考查维度，在「章节掌握度」按维度查看个人最近 20 道不同题的表现。「帮帮我！」的使用影响掌握度，正式成绩仍按测试点给分。
+- 管理员可在「掌握度评分设置」为各章节独立配置用时、求助和近期题目的权重，并另存或载入预设。默认值和计算示例见[章节练习说明](docs/implementation/A/CHAPTER_PRACTICE.md)。
+- 教师和管理员在「考试管理」向班级发布统一考试或个人限时考试。学生在「我的考试」开始、续考和交卷，系统按截止前已提交评测的每题最高分计分。
 
 ## 当前环境与未完成范围
 
-- 正式数据库选型仍为 **MariaDB**。本机已有 MySQL 二进制，因此演示使用独立 MySQL 实例验证业务及兼容 SQL，未替换或操作其他数据库。已另用干净 MariaDB 实例验证 12 个迁移、登录和重启后的数据保留。
+- 正式数据库使用 **MariaDB**。本机课堂使用独立 MySQL 实例。章节练习已在全新 MariaDB 验证 V1 至 V13 迁移，并在本机课堂完成从 V12 到 V13 的升级。
 - 当前构建宿主是 JDK 27，编译目标为 Java 21；Rocky 8、JDK 21 实际运行及正式服务器隔离配置尚待验收。
 - 用户已提供 DeepSeek 凭据，本机启用外部 DeepSeek 服务；它不是学校私有部署。密钥只存于后端私有配置，使用与验收见 [DeepSeek 接入说明](docs/implementation/C/DEEPSEEK.md)。未指定真实模式的 demo profile 仍可显式模拟；真实模式凭据缺失不会回退模拟。
 - PDF/OCR、多文件题、特殊裁判、查重及监考尚未纳入这个初版。
@@ -80,7 +87,7 @@ Linux 已在开发机验证网页、接口和隔离编译。Windows 网页入口
 - [运行与调度记录](docs/agents/RUN_STATUS.md)
 - [公共接口契约](docs/agents/CONTRACTS.md)
 
-演示环境的可重复检查：
+下列集成脚本用于带测试账号的独立后端测试库。根目录 `--test` 启动的是离线网页演示。
 
 ```sh
 python3 scripts/smoke_demo.py
